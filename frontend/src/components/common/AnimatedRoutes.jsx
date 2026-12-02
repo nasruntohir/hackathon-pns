@@ -14,6 +14,7 @@ import SelectRole from '../../pages/auth/SelectRole'
 import DashboardLayout from '../../layouts/DashboardLayout'
 import DashboardOverview from '../../pages/dashboard/DashboardOverview'
 import ModulePlaceholder from '../../pages/dashboard/ModulePlaceholder'
+import ManagerMenu from '../../pages/dashboard/ManagerMenu'
 
 // Member
 import MemberLayout from '../../layouts/MemberLayout'
@@ -23,6 +24,10 @@ import MemberDashboard from '../../pages/member/MemberDashboard'
 import MemberOrders from '../../pages/member/MemberOrders'
 import MemberBenefits from '../../pages/member/MemberBenefits'
 import MemberProfile from '../../pages/member/MemberProfile'
+import MemberMenu from '../../pages/member/MemberMenu'
+import MemberCart from '../../pages/member/MemberCart'
+import MemberCheckout from '../../pages/member/MemberCheckout'
+import MemberOrderSuccess from '../../pages/member/MemberOrderSuccess'
 
 function ManagerRoutes() {
   return (
@@ -81,6 +86,21 @@ function ManagerRoutes() {
         />
 
         <Route
+          path="menu"
+          element={<ManagerMenu />}
+        />
+
+        <Route
+          path="orders"
+          element={
+            <ModulePlaceholder
+              title="Pesanan Online"
+              description="Pantau pesanan Member BIRONA dan kelola status pesanan yang masuk."
+            />
+          }
+        />
+
+        <Route
           path="reports"
           element={
             <ModulePlaceholder
@@ -98,6 +118,11 @@ function ManagerRoutes() {
               description="Hitung biaya produksi setiap item berdasarkan bahan dan kebutuhan produksi."
             />
           }
+        />
+
+        <Route
+          path="*"
+          element={<Navigate to="/manager" replace />}
         />
       </Routes>
     </DashboardLayout>
@@ -149,6 +174,11 @@ function EmployeeRoutes() {
             />
           }
         />
+
+        <Route
+          path="*"
+          element={<Navigate to="/employee" replace />}
+        />
       </Routes>
     </DashboardLayout>
   )
@@ -166,10 +196,7 @@ function MemberRoutes() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
-          transition={{
-            duration: 0.22,
-            ease: 'easeOut',
-          }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
         >
           <Routes location={location}>
             <Route index element={<MemberDashboard />} />
@@ -177,6 +204,11 @@ function MemberRoutes() {
             <Route path="orders" element={<MemberOrders />} />
             <Route path="benefits" element={<MemberBenefits />} />
             <Route path="profile" element={<MemberProfile />} />
+            <Route path="menu" element={<MemberMenu />} />
+            <Route path="cart" element={<MemberCart />} />
+            <Route path="checkout" element={<MemberCheckout />} />
+            <Route path="order-success" element={<MemberOrderSuccess />} />
+
             <Route
               path="*"
               element={<Navigate to="/member/dashboard" replace />}
@@ -191,8 +223,6 @@ function MemberRoutes() {
 export default function AnimatedRoutes() {
   const location = useLocation()
 
-  // Semua URL Member menggunakan key yang sama.
-  // Ini mencegah seluruh layout Member dibuat ulang saat navigasi.
   const routeKey = location.pathname.startsWith('/member/')
     ? '/member'
     : location.pathname
@@ -200,7 +230,6 @@ export default function AnimatedRoutes() {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <Routes location={location} key={routeKey}>
-        {/* Landing Page */}
         <Route
           path="/"
           element={
@@ -210,7 +239,6 @@ export default function AnimatedRoutes() {
           }
         />
 
-        {/* Manager & Employee Authentication */}
         <Route
           path="/select-role"
           element={
@@ -238,7 +266,6 @@ export default function AnimatedRoutes() {
           }
         />
 
-        {/* Member Authentication */}
         <Route
           path="/member/login"
           element={
@@ -257,10 +284,8 @@ export default function AnimatedRoutes() {
           }
         />
 
-        {/* Member Dashboard */}
         <Route path="/member/*" element={<MemberRoutes />} />
 
-        {/* Manager Dashboard */}
         <Route
           path="/manager/*"
           element={
@@ -270,7 +295,6 @@ export default function AnimatedRoutes() {
           }
         />
 
-        {/* Employee Dashboard */}
         <Route
           path="/employee/*"
           element={
@@ -280,7 +304,10 @@ export default function AnimatedRoutes() {
           }
         />
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </AnimatePresence>
   )

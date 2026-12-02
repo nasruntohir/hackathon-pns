@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Crown,
   Sparkles,
+  UtensilsCrossed,
 } from 'lucide-react'
 
 const navigation = [
@@ -20,6 +21,11 @@ const navigation = [
     label: 'Overview',
     path: '/member/dashboard',
     icon: LayoutDashboard,
+  },
+  {
+    label: 'Menu Online',
+    path: '/member/menu',
+    icon: UtensilsCrossed,
   },
   {
     label: 'Riwayat Pesanan',
@@ -114,7 +120,11 @@ export default function MemberLayout({ children }) {
 
   const currentPage =
     navigation.find((item) => item.path === location.pathname)?.label ||
-    'Member Area'
+    (location.pathname === '/member/checkout'
+      ? 'Checkout'
+      : location.pathname === '/member/order-success'
+        ? 'Pesanan Berhasil'
+        : 'Member Area')
 
   const memberName = member.name || 'Member BIRONA'
 
@@ -126,14 +136,11 @@ export default function MemberLayout({ children }) {
   const currentTier = getTierByPoints(memberPoints)
   const memberInitials = getInitials(memberName)
 
-  // Sinkronisasi data member ketika halaman berubah.
   useEffect(() => {
     setMember(getMemberData())
     setSidebarOpen(false)
   }, [location.pathname])
 
-  // Sinkronisasi jika localStorage berubah dari tab lain
-  // atau komponen lain mengirim event pembaruan.
   useEffect(() => {
     const syncMember = () => {
       setMember(getMemberData())
@@ -366,7 +373,7 @@ export default function MemberLayout({ children }) {
                   {memberName}
                 </p>
 
-                <p className={`text-[10px] ${currentTier.color.replace('text-', 'text-')}`}>
+                <p className={`text-[10px] ${currentTier.color}`}>
                   {currentTier.name} Member
                 </p>
               </div>
