@@ -1,17 +1,28 @@
 
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
-import { AnimatePresence } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 
 import PageTransition from './PageTransition'
 import App from '../../App'
 
+// Authentication
 import Login from '../../pages/auth/Login'
 import Register from '../../pages/auth/Register'
 import SelectRole from '../../pages/auth/SelectRole'
 
+// Manager & Employee
 import DashboardLayout from '../../layouts/DashboardLayout'
 import DashboardOverview from '../../pages/dashboard/DashboardOverview'
 import ModulePlaceholder from '../../pages/dashboard/ModulePlaceholder'
+
+// Member
+import MemberLayout from '../../layouts/MemberLayout'
+import MemberLogin from '../../pages/member/MemberLogin'
+import MemberRegister from '../../pages/member/MemberRegister'
+import MemberDashboard from '../../pages/member/MemberDashboard'
+import MemberOrders from '../../pages/member/MemberOrders'
+import MemberBenefits from '../../pages/member/MemberBenefits'
+import MemberProfile from '../../pages/member/MemberProfile'
 
 function ManagerRoutes() {
   return (
@@ -143,12 +154,53 @@ function EmployeeRoutes() {
   )
 }
 
-export default function AnimatedRoutes() {
+// Member: layout tetap, hanya konten halaman yang berganti.
+function MemberRoutes() {
   const location = useLocation()
 
   return (
+    <MemberLayout>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{
+            duration: 0.22,
+            ease: 'easeOut',
+          }}
+        >
+          <Routes location={location}>
+            <Route index element={<MemberDashboard />} />
+            <Route path="dashboard" element={<MemberDashboard />} />
+            <Route path="orders" element={<MemberOrders />} />
+            <Route path="benefits" element={<MemberBenefits />} />
+            <Route path="profile" element={<MemberProfile />} />
+            <Route
+              path="*"
+              element={<Navigate to="/member/dashboard" replace />}
+            />
+          </Routes>
+        </motion.div>
+      </AnimatePresence>
+    </MemberLayout>
+  )
+}
+
+export default function AnimatedRoutes() {
+  const location = useLocation()
+
+  // Semua URL Member menggunakan key yang sama.
+  // Ini mencegah seluruh layout Member dibuat ulang saat navigasi.
+  const routeKey = location.pathname.startsWith('/member/')
+    ? '/member'
+    : location.pathname
+
+  return (
     <AnimatePresence mode="wait" initial={false}>
-      <Routes location={location} key={location.pathname}>
+      <Routes location={location} key={routeKey}>
+        {/* Landing Page */}
         <Route
           path="/"
           element={
@@ -158,6 +210,7 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* Manager & Employee Authentication */}
         <Route
           path="/select-role"
           element={
@@ -185,6 +238,29 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* Member Authentication */}
+        <Route
+          path="/member/login"
+          element={
+            <PageTransition>
+              <MemberLogin />
+            </PageTransition>
+          }
+        />
+
+        <Route
+          path="/member/register"
+          element={
+            <PageTransition>
+              <MemberRegister />
+            </PageTransition>
+          }
+        />
+
+        {/* Member Dashboard */}
+        <Route path="/member/*" element={<MemberRoutes />} />
+
+        {/* Manager Dashboard */}
         <Route
           path="/manager/*"
           element={
@@ -194,6 +270,7 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* Employee Dashboard */}
         <Route
           path="/employee/*"
           element={
@@ -208,4 +285,3 @@ export default function AnimatedRoutes() {
     </AnimatePresence>
   )
 }
-    
