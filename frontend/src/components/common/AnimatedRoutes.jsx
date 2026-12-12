@@ -1,8 +1,8 @@
-
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
 import PageTransition from './PageTransition'
+import RequireRole from './RequireRole'
 import App from '../../App'
 
 // Authentication
@@ -289,18 +289,22 @@ export default function AnimatedRoutes() {
         <Route
           path="/manager/*"
           element={
-            <PageTransition>
-              <ManagerRoutes />
-            </PageTransition>
+            <RequireRole allow={['manager', 'admin']}>
+              <PageTransition>
+                <ManagerRoutes />
+              </PageTransition>
+            </RequireRole>
           }
         />
 
         <Route
           path="/employee/*"
           element={
-            <PageTransition>
-              <EmployeeRoutes />
-            </PageTransition>
+            <RequireRole allow={['karyawan']}>
+              <PageTransition>
+                <EmployeeRoutes />
+              </PageTransition>
+            </RequireRole>
           }
         />
 

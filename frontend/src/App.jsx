@@ -2,31 +2,39 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
+  Archive,
   ArrowRight,
-  Boxes,
-  CalendarCheck,
-  Check,
+  BookOpen,
+  CalendarDays,
+  SquareCheckBig,
   ClipboardList,
   Clock,
   Lock,
-  ShieldCheck,
+  Shield,
+  SquarePen,
   Users,
 } from 'lucide-react'
+import './App.css'
 
 const fontCss = `
-@import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
-.font-display { font-family: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif; }
-.font-body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap');
+.font-display { font-family: 'Anton', 'Impact', 'Arial Narrow', sans-serif; font-weight: 400; letter-spacing: 0.02em; }
+.font-body { font-family: 'Inter', system-ui, sans-serif; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 `
+
+/* ---------- Warna & gradient (diambil dari Figma) ---------- */
+
+const GRAD = 'grad-brand'
+const SOFT = 'bg-[#ebf2ff]'
+const CARD = `${SOFT} rounded-3xl fx-card`
 
 /* ---------- Motion helpers (fade in saat masuk layar, fade out saat keluar) ---------- */
 
 const EASE = [0.22, 1, 0.36, 1]
 const VIEWPORT = { once: false, amount: 0.2, margin: '0px 0px -6% 0px' }
 
-// Satu elemen: fade + naik halus saat masuk, fade + turun halus saat keluar
 function Reveal({ children, delay = 0, y = 32, amount, className = '', tag = 'div' }) {
   const reduce = useReducedMotion()
   const Tag = motion[tag]
@@ -48,7 +56,6 @@ function Reveal({ children, delay = 0, y = 32, amount, className = '', tag = 'di
   )
 }
 
-// Grup: anak-anaknya muncul berurutan, dan menghilang berurutan terbalik
 function Stagger({ children, className = '', tag = 'div', amount, gap = 0.1, delay = 0 }) {
   const Tag = motion[tag]
   return (
@@ -88,11 +95,10 @@ function Item({ children, className = '', tag = 'div', y = 28 }) {
   )
 }
 
-/* ---------- Transisi halaman: intro saat dibuka, fade out saat pindah halaman ---------- */
+/* ---------- Transisi halaman ---------- */
 
 const NavContext = createContext(() => {})
 
-// Link yang fade out dulu sebelum pindah halaman (tetap bisa ctrl/cmd + klik untuk tab baru)
 function FadeLink({ to, children, ...props }) {
   const go = useContext(NavContext)
   return (
@@ -128,7 +134,7 @@ function Intro() {
   return (
     <motion.div
       aria-hidden="true"
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0e2444] px-6 text-white"
+      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#1c1463] px-6 text-white"
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.9, ease: EASE } }}
     >
@@ -136,15 +142,14 @@ function Intro() {
         initial={{ opacity: 0, scale: 0.88 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.9, ease: EASE }}
-        className="rounded-[22px] ring-1 ring-white/25"
       >
-        <LogoMark className="h-16 w-16 sm:h-20 sm:w-20" />
+        <LogoMark className="h-16 w-16 text-white sm:h-20 sm:w-20" />
       </motion.div>
       <motion.p
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, ease: EASE, delay: 0.3 }}
-        className="font-display mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl"
+        className="mt-6 text-3xl font-bold tracking-tight sm:text-4xl"
       >
         BIRONA
       </motion.p>
@@ -158,7 +163,7 @@ function Intro() {
       </motion.p>
       <div className="mt-8 h-0.5 w-40 overflow-hidden rounded-full bg-white/15">
         <motion.div
-          className="h-full bg-amber-400"
+          className="h-full bg-sky-300"
           initial={{ width: '0%' }}
           animate={{ width: '100%' }}
           transition={{ duration: 1.3, ease: 'easeInOut', delay: 0.1 }}
@@ -168,38 +173,56 @@ function Intro() {
   )
 }
 
-/* ---------- Data ---------- */
+/* ---------- Data (sesuai Figma) ---------- */
 
-const week = [
-  { d: 'Sen', v: 92 },
-  { d: 'Sel', v: 88 },
-  { d: 'Rab', v: 95 },
-  { d: 'Kam', v: 84 },
-  { d: 'Jum', v: 90 },
-]
-
-const stock = [
-  { name: 'Kertas A4', pct: 78, low: false },
-  { name: 'Tinta printer', pct: 22, low: true },
-  { name: 'Map arsip', pct: 55, low: false },
-]
-
-const sopItems = [
-  { t: 'Pembukaan kantor', done: true },
-  { t: 'Serah terima shift', done: true },
-  { t: 'Penutupan kas harian', done: false },
+const stats = [
+  { icon: Users, v: '22', lines: ['Hadir', 'dari 25'] },
+  { icon: Clock, v: '03', lines: ['Terlambat'] },
+  { icon: Archive, v: '02', lines: ['Stok', 'menipis'] },
 ]
 
 const checkins = [
-  { n: 'Rina Wulandari', r: 'Staf Gudang', time: '07:52', ok: true },
-  { n: 'Bagas Pratama', r: 'Admin', time: '08:03', ok: true },
-  { n: 'Siti Nurhaliza', r: 'Supervisor', time: '08:21', ok: false },
+  { n: 'Bagas pratama', r: 'Staf Gudang', time: '07 : 00', s: 'Tepat waktu', c: 'text-green-700' },
+  { n: 'Gendis putri', r: 'Admin', time: '08 : 15', s: 'Terlambat', c: 'text-red-600' },
+  { n: 'Firmansyah', r: 'Supervisor', time: '00 : 00', s: 'Izin', c: 'text-amber-500' },
+]
+
+const heroChips = [
+  { icon: CalendarDays, t: 'Absensi tercatat otomatis' },
+  { icon: Archive, t: 'Stok barang selalu terpantau' },
+  { icon: BookOpen, t: 'SOP mudah dicari tim' },
+  { icon: SquarePen, t: 'Laporan siap dipantau' },
+]
+
+const days = ['Senin', 'Selasa', 'Rabu']
+
+const stock = [
+  { name: 'Kertas A4', pct: 78 },
+  { name: 'Tinta printer', pct: 80 },
+  { name: 'Cup', pct: 50 },
+  { name: 'Tissue', pct: 2 },
+]
+
+const stockTone = (pct) =>
+  pct >= 60
+    ? { bar: 'bg-[#bff5b2]', text: 'text-green-800' }
+    : pct >= 30
+      ? { bar: 'bg-[#fdf3b3]', text: 'text-amber-500' }
+      : { bar: 'bg-[#ffc1ba]', text: 'text-red-600' }
+
+const sopItems = ['Pembukaan kantor', 'Pergantian shift', 'Penutupan kas harian']
+
+const people = [
+  { i: 'DT', tone: 'bg-[#d4167b] text-amber-300' },
+  { i: 'YN', tone: 'bg-[#f6c60f] text-[#1c1463]' },
+  { i: 'DT', tone: 'bg-[#0d7a0d] text-lime-200' },
+  { i: 'YN', tone: 'bg-[#8fb5f1] text-[#1c1463]' },
 ]
 
 const steps = [
   {
-    title: 'Pilih peran Anda',
-    text: 'Admin, manajer, atau karyawan. Tampilan menyesuaikan dengan peran yang dipilih.',
+    title: 'Pilih peran anda',
+    text: 'Admin, manager, atau karyawan. Tampilan menyesuaikan dengan peran yang dipilih.',
   },
   {
     title: 'Masuk dengan akun',
@@ -213,49 +236,84 @@ const steps = [
 
 const roles = [
   { name: 'Admin', desc: 'Atur karyawan, inventaris, dan seluruh pengaturan sistem.' },
-  { name: 'Manajer', desc: 'Pantau kehadiran tim dan stok, lalu tinjau laporan.' },
+  { name: 'Manager', desc: 'Pantau kehadiran tim dan stok, lalu tinjau laporan.' },
   { name: 'Karyawan', desc: 'Absen, baca SOP, dan lihat jadwal kerja sendiri.' },
-]
-
-const avatarTones = [
-  'bg-sky-200 text-sky-900',
-  'bg-amber-200 text-amber-900',
-  'bg-emerald-200 text-emerald-900',
-  'bg-rose-200 text-rose-900',
-  'bg-violet-200 text-violet-900',
 ]
 
 /* ---------- Small components ---------- */
 
 function LogoMark({ className = 'h-10 w-10' }) {
   return (
-    <svg viewBox="0 0 40 40" className={className} fill="none" aria-hidden="true">
-      <rect width="40" height="40" rx="11" fill="#12305a" />
-      <rect x="11" y="9" width="13" height="8" rx="4" fill="#ffffff" />
-      <rect x="11" y="19" width="18" height="8" rx="4" fill="#ffffff" />
-      <circle cx="29" cy="13" r="3" fill="#f5b83d" />
-      <rect x="11" y="29" width="8" height="3" rx="1.5" fill="#7fb0f0" />
+    <svg viewBox="0 0 44 36" className={className} fill="currentColor" aria-hidden="true">
+      <path d="M5 2h19c7 0 10.5 3.4 8.6 7.6C31.3 12.6 28 14 23 14H11z" />
+      <path d="M10 17h17c7.5 0 11 3.6 8.8 8.4C33.8 29.700 29.500 32 23 32H2c7.500-1.200 12.500-3.700 14.500-7.200C12 24.800 9.200 22 10 17z" />
+      <path d="M2 31c11-1.500 20-6 25-13" fill="none" stroke="#ebf2ff" strokeWidth="1.600" strokeLinecap="round" opacity="0.55" />
     </svg>
   )
 }
 
-function Avatar({ name, tone = 'bg-blue-100 text-blue-800' }) {
+// Gelombang biru dekoratif. Bentuk dasar ada di pojok kanan atas; dibalik lewat class.
+function Wave({ id, className = '' }) {
+  return (
+    <svg
+      viewBox="0 0 520 340"
+      aria-hidden="true"
+      className={`pointer-events-none absolute -z-10 ${className}`}
+      preserveAspectRatio="xMaxYMin meet"
+    >
+      <defs>
+        <linearGradient id={`${id}-a`} x1="0.1" y1="1" x2="1" y2="0">
+          <stop offset="0" stopColor="#eaf1fb" />
+          <stop offset="1" stopColor="#4b82c3" />
+        </linearGradient>
+        <linearGradient id={`${id}-b`} x1="0" y1="0.9" x2="1" y2="0">
+          <stop offset="0" stopColor="#9dbfe8" />
+          <stop offset="1" stopColor="#2f68ad" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M110 0C230 14 340 62 400 150c44 64 80 100 120 122V0z"
+        fill={`url(#${id}-a)`}
+        opacity="0.75"
+      />
+      <path
+        d="M250 0c90 22 190 78 270 190V0z"
+        fill={`url(#${id}-b)`}
+        opacity="0.95"
+      />
+    </svg>
+  )
+}
+
+function Avatar({ name, className = 'h-11 w-11 text-sm' }) {
   const initials = name
     .split(' ')
     .slice(0, 2)
     .map((w) => w[0])
     .join('')
+    .toUpperCase()
   return (
     <span
-      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${tone}`}
+      className={`flex shrink-0 items-center justify-center rounded-full bg-[#1c1463] font-bold text-white ${className}`}
     >
       {initials}
     </span>
   )
 }
 
+function CardTitle({ icon: Icon, children, light = false }) {
+  return (
+    <div className="flex items-center gap-3">
+      <Icon size={30} strokeWidth={1.6} className={light ? 'text-white' : 'text-[#1c1463]'} />
+      <h3 className={`text-lg font-bold sm:text-xl ${light ? 'text-white' : 'text-[#1c1463]'}`}>
+        {children}
+      </h3>
+    </div>
+  )
+}
+
 const focusRing =
-  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600'
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4128c8]'
 
 /* ---------- Page ---------- */
 
@@ -265,13 +323,11 @@ export default function App() {
   const [ready, setReady] = useState(false)
   const [leaving, setLeaving] = useState(false)
 
-  // Intro tampil setiap halaman dibuka, lalu konten masuk setelah intro selesai
   useEffect(() => {
     const t = setTimeout(() => setReady(true), reduce ? 0 : 1500)
     return () => clearTimeout(t)
   }, [reduce])
 
-  // Kunci scroll selama intro
   useEffect(() => {
     document.body.style.overflow = ready ? '' : 'hidden'
     return () => {
@@ -279,7 +335,6 @@ export default function App() {
     }
   }, [ready])
 
-  // Fade out halaman, baru pindah rute
   const go = (to) => {
     if (leaving) return
     setLeaving(true)
@@ -288,422 +343,363 @@ export default function App() {
 
   return (
     <NavContext.Provider value={go}>
-    <main className="font-body min-h-screen overflow-x-clip bg-[#f6f8fc] text-slate-900">
-      <style>{fontCss}</style>
-      <AnimatePresence>{!ready && <Intro />}</AnimatePresence>
+      <main className="font-body min-h-screen overflow-x-clip bg-white text-[#1c1463]">
+        <style>{fontCss}</style>
+        <AnimatePresence>{!ready && <Intro />}</AnimatePresence>
 
-      <motion.div
-        animate={{ opacity: leaving ? 0 : 1 }}
-        transition={{ duration: leaving ? 0.45 : 0.6, ease: EASE }}
-      >
+        <motion.div
+          animate={{ opacity: leaving ? 0 : 1 }}
+          transition={{ duration: leaving ? 0.45 : 0.6, ease: EASE }}
+        >
+          {/* Hero (termasuk header) */}
+          <div className="relative overflow-hidden">
+            <Wave id="w1" className="right-0 top-0 w-[70%] max-w-[620px] sm:w-[48%]" />
+            <Wave id="w2" className="bottom-0 left-0 w-[70%] max-w-[560px] rotate-180 sm:w-[42%]" />
 
-      {/* Header */}
-      <motion.header
-        initial={{ opacity: 0, y: reduce ? 0 : -14 }}
-        animate={{ opacity: ready ? 1 : 0, y: ready || reduce ? 0 : -14 }}
-        transition={{ duration: 0.9, ease: EASE }}
-        className="sticky top-0 z-40 border-b border-slate-200/70 bg-[#f6f8fc]/85 backdrop-blur-md"
-      >
-        <nav className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-10">
-          <Link to="/" className="flex items-center gap-2.5 sm:gap-3" aria-label="BIRONA beranda">
-            <LogoMark className="h-9 w-9 sm:h-10 sm:w-10" />
-            <span className="font-display text-lg font-extrabold tracking-tight text-[#12305a] sm:text-xl">
-              BIRONA
-            </span>
-          </Link>
-
-          <div className="hidden items-center gap-8 text-sm font-medium text-slate-600 md:flex">
-            <a href="#modul" className="transition-colors duration-300 hover:text-[#12305a]">Modul</a>
-            <a href="#cara-kerja" className="transition-colors duration-300 hover:text-[#12305a]">Cara kerja</a>
-            <a href="#peran" className="transition-colors duration-300 hover:text-[#12305a]">Peran</a>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            <FadeLink
-              to="/select-role"
-              className={`rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition-colors duration-300 hover:bg-slate-200/60 sm:px-3.5 ${focusRing}`}
+            <motion.header
+              initial={{ opacity: 0, y: reduce ? 0 : -14 }}
+              animate={{ opacity: ready ? 1 : 0, y: ready || reduce ? 0 : -14 }}
+              transition={{ duration: 0.9, ease: EASE }}
+              className="relative z-40"
             >
-              Login
-            </FadeLink>
-            <FadeLink
-              to="/register"
-              className={`rounded-xl bg-[#12305a] px-3.5 py-2.5 text-sm font-semibold text-white transition-colors duration-300 hover:bg-[#1b447c] sm:px-5 ${focusRing}`}
-            >
-              Register
-            </FadeLink>
-          </div>
-        </nav>
-      </motion.header>
-
-      {/* Hero */}
-      <section className="relative mx-auto min-h-[560px] max-w-7xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:px-10 lg:pb-32 lg:pt-20">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(60%_60%_at_80%_0%,rgba(127,176,240,0.28),transparent)] sm:h-[520px]"
-        />
-
-        {ready && (
-        <div className="grid items-center gap-12 lg:grid-cols-[1.05fr_1fr] lg:gap-16">
-          <Stagger amount={0.1} gap={0.12} delay={0.05} className="min-w-0">
-            <Item>
-              <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-600">
-                <ShieldCheck size={15} className="shrink-0 text-emerald-600" />
-                <span className="truncate">Akses berbasis peran, data terpusat</span>
-              </div>
-            </Item>
-
-            <Item tag="h1" className="font-display mt-6 text-[2.25rem] font-extrabold leading-[1.08] tracking-tight text-[#0e2444] sm:text-5xl lg:text-6xl xl:text-[4.25rem] xl:leading-[1.05]">
-              Operasional kantor, rapi dalam satu layar.
-            </Item>
-
-            <Item tag="p" className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:mt-6 sm:text-lg sm:leading-8">
-              BIRONA menyatukan absensi, stok barang, SOP, dan data karyawan di satu
-              sistem, supaya tim Anda tidak lagi berpindah antar spreadsheet dan grup chat.
-            </Item>
-
-            <Item className="mt-8 flex flex-col gap-3 sm:mt-9 sm:flex-row">
-              <FadeLink
-                to="/select-role"
-                className={`group inline-flex items-center justify-center gap-3 rounded-xl bg-[#12305a] px-6 py-4 text-sm font-semibold text-white shadow-lg shadow-blue-900/20 transition-colors duration-300 hover:bg-[#1b447c] ${focusRing}`}
-              >
-                Masuk ke sistem
-                <ArrowRight size={17} className="transition-transform duration-300 group-hover:translate-x-1" />
-              </FadeLink>
-              <FadeLink
-                to="/register"
-                className={`inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-4 text-sm font-semibold text-slate-800 transition-colors duration-300 hover:border-[#12305a] ${focusRing}`}
-              >
-                Buat akun
-              </FadeLink>
-            </Item>
-
-            <Item tag="ul" className="mt-9 grid max-w-xl gap-3 text-sm text-slate-600 sm:mt-10 sm:grid-cols-2">
-              {[
-                'Absensi tercatat otomatis',
-                'Stok barang selalu terpantau',
-                'SOP mudah dicari tim',
-                'Laporan siap ditinjau',
-              ].map((t) => (
-                <li key={t} className="flex items-center gap-2.5">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                    <Check size={12} strokeWidth={3} />
+              <nav className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-10">
+                <Link to="/" className="flex items-center gap-2" aria-label="BIRONA beranda">
+                  <LogoMark className="h-9 w-10 text-[#1c1463]" />
+                  <span className="text-lg font-bold tracking-tight text-[#1c1463] sm:text-xl">
+                    BIRONA
                   </span>
-                  {t}
-                </li>
-              ))}
-            </Item>
-          </Stagger>
+                </Link>
 
-          {/* Dashboard preview */}
-          <Reveal delay={0.2} amount={0.1} y={40} className="relative min-w-0">
-            <div className="rounded-[24px] border border-slate-200 bg-white p-4 shadow-2xl shadow-blue-950/10 sm:rounded-[28px] sm:p-6">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="font-display text-lg font-bold text-[#0e2444]">Hari ini</p>
-                  <p className="truncate text-xs text-slate-500">Ringkasan operasional kantor</p>
+                <div className="hidden items-center gap-10 text-base font-medium text-[#1c1463] md:flex">
+                  <a href="#modul" className="transition-opacity duration-300 hover:opacity-70">Modul</a>
+                  <a href="#cara-kerja" className="transition-opacity duration-300 hover:opacity-70">Cara kerja</a>
+                  <a href="#peran" className="transition-opacity duration-300 hover:opacity-70">Peran</a>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Aktif
-                </span>
-              </div>
 
-              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
-                {[
-                  { l: 'Hadir', v: '42', s: 'dari 48', i: Users },
-                  { l: 'Terlambat', v: '3', s: 'orang', i: Clock },
-                  { l: 'Stok menipis', v: '2', s: 'barang', i: Boxes },
-                ].map((s) => {
-                  const Icon = s.i
-                  return (
-                    <div key={s.l} className="rounded-2xl bg-[#f3f6fb] p-3 sm:p-4">
-                      <Icon size={18} className="text-[#12305a]" />
-                      <p className="font-display mt-3 text-2xl font-extrabold text-[#0e2444] sm:text-3xl">
-                        {s.v}
-                      </p>
-                      <p className="text-[11px] leading-4 text-slate-500">
-                        {s.l}
-                        <br />
-                        {s.s}
-                      </p>
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div className="mt-5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700">Absen masuk</span>
-                  <span className="text-slate-500">Terbaru</span>
-                </div>
-                <ul className="mt-3 divide-y divide-slate-100">
-                  {checkins.map((c) => (
-                    <li key={c.n} className="flex items-center gap-3 py-3">
-                      <Avatar name={c.n} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold text-slate-800">{c.n}</p>
-                        <p className="truncate text-xs text-slate-500">{c.r}</p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="text-sm font-semibold text-slate-800">{c.time}</p>
-                        <p className={`text-[11px] font-semibold ${c.ok ? 'text-emerald-600' : 'text-amber-600'}`}>
-                          {c.ok ? 'Tepat waktu' : 'Terlambat'}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-lg shadow-amber-900/5 lg:absolute lg:-bottom-10 lg:-left-10 lg:mt-0 lg:w-72">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-[#4a3200]">
-                <Boxes size={20} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-amber-950">Tinta printer tersisa 22%</p>
-                <p className="text-xs text-amber-800/80">Segera lakukan pemesanan ulang.</p>
-              </div>
-            </div>
-          </Reveal>
-        </div>
-        )}
-      </section>
-
-      {/* Modul */}
-      <section id="modul" className="scroll-mt-20 px-4 py-16 sm:px-6 lg:px-10 lg:py-24">
-        <div className="mx-auto max-w-7xl">
-          <Reveal className="max-w-2xl">
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-[#0e2444] sm:text-4xl">
-              Empat modul yang saling terhubung
-            </h2>
-            <p className="mt-4 text-base leading-7 text-slate-600">
-              Setiap modul memakai data yang sama, jadi perubahan di satu tempat langsung
-              terlihat di tempat lain.
-            </p>
-          </Reveal>
-
-          <Stagger amount={0.08} gap={0.12} className="mt-10 grid gap-4 sm:mt-12 sm:grid-cols-2 sm:gap-5 lg:grid-cols-6">
-            {/* Kehadiran */}
-            <Item className="rounded-3xl border border-slate-200 bg-white p-6 sm:col-span-2 sm:p-8 lg:col-span-4">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#12305a]">
-                <CalendarCheck size={23} />
-              </span>
-              <h3 className="font-display mt-5 text-xl font-bold text-[#0e2444]">
-                Manajemen kehadiran
-              </h3>
-              <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
-                Pantau absensi dan jadwal kerja karyawan, lengkap dengan catatan
-                keterlambatan per hari.
-              </p>
-              <div
-                className="mt-8 flex h-32 items-end gap-3 sm:gap-5"
-                role="img"
-                aria-label="Grafik kehadiran lima hari kerja"
-              >
-                {week.map((w, i) => (
-                  <div key={w.d} className="flex flex-1 flex-col items-center gap-2">
-                    <div className="flex h-24 w-full items-end rounded-xl bg-slate-100">
-                      <motion.div
-                        initial={{ height: reduce ? `${w.v}%` : '0%' }}
-                        whileInView={{ height: `${w.v}%` }}
-                        viewport={{ once: false, amount: 0.6 }}
-                        transition={{ duration: 1.1, ease: EASE, delay: reduce ? 0 : 0.15 + i * 0.08 }}
-                        className="w-full rounded-xl bg-[#12305a]"
-                      />
-                    </div>
-                    <span className="text-[11px] font-semibold text-slate-500">{w.d}</span>
-                  </div>
-                ))}
-              </div>
-            </Item>
-
-            {/* Karyawan */}
-            <Item className="rounded-3xl bg-[#12305a] p-6 text-white sm:col-span-2 sm:p-8 lg:col-span-2">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 text-white">
-                <Users size={23} />
-              </span>
-              <h3 className="font-display mt-5 text-xl font-bold">Manajemen karyawan</h3>
-              <p className="mt-2 text-sm leading-6 text-blue-100/90">
-                Kelola informasi dan aktivitas tim dari satu profil yang rapi.
-              </p>
-              <div className="mt-8 flex -space-x-2">
-                {['Rina W', 'Bagas P', 'Siti N', 'Dimas A', 'Maya K'].map((n, i) => (
-                  <Avatar key={n} name={n} tone={`${avatarTones[i]} ring-2 ring-[#12305a]`} />
-                ))}
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-xs font-bold ring-2 ring-[#12305a]">
-                  +43
-                </span>
-              </div>
-            </Item>
-
-            {/* Inventaris */}
-            <Item className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-3">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#12305a]">
-                <Boxes size={23} />
-              </span>
-              <h3 className="font-display mt-5 text-xl font-bold text-[#0e2444]">
-                Manajemen inventaris
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                Kelola persediaan barang secara terstruktur dan dapatkan peringatan sebelum stok habis.
-              </p>
-              <ul className="mt-7 space-y-4">
-                {stock.map((s, i) => (
-                  <li key={s.name}>
-                    <div className="flex items-center justify-between text-xs font-semibold">
-                      <span className="text-slate-700">{s.name}</span>
-                      <span className={s.low ? 'text-amber-600' : 'text-slate-500'}>{s.pct}%</span>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                      <motion.div
-                        initial={{ width: reduce ? `${s.pct}%` : '0%' }}
-                        whileInView={{ width: `${s.pct}%` }}
-                        viewport={{ once: false, amount: 0.6 }}
-                        transition={{ duration: 1.1, ease: EASE, delay: reduce ? 0 : 0.2 + i * 0.1 }}
-                        className={`h-2 rounded-full ${s.low ? 'bg-amber-400' : 'bg-[#12305a]'}`}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Item>
-
-            {/* SOP */}
-            <Item className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 lg:col-span-3">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-blue-50 text-[#12305a]">
-                <ClipboardList size={23} />
-              </span>
-              <h3 className="font-display mt-5 text-xl font-bold text-[#0e2444]">
-                Standar operasional
-              </h3>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                Akses prosedur kerja dalam satu platform dan tandai langkah yang sudah selesai.
-              </p>
-              <ul className="mt-7 space-y-3">
-                {sopItems.map((s) => (
-                  <li
-                    key={s.t}
-                    className="flex items-center gap-3 rounded-xl bg-[#f3f6fb] px-4 py-3 text-sm font-medium text-slate-700"
+                <div className="flex items-center gap-1.5 sm:gap-3">
+                  <FadeLink
+                    to="/select-role"
+                    className={`rounded-xl px-3 py-2.5 text-sm font-medium text-[#1c1463] transition-opacity duration-300 hover:opacity-70 sm:text-base ${focusRing}`}
                   >
-                    <span
-                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
-                        s.done ? 'bg-emerald-500 text-white' : 'border-2 border-slate-300 bg-white'
-                      }`}
-                    >
-                      {s.done && <Check size={13} strokeWidth={3} />}
-                    </span>
-                    <span className={s.done ? 'text-slate-500 line-through' : ''}>{s.t}</span>
-                  </li>
-                ))}
-              </ul>
-            </Item>
-          </Stagger>
-        </div>
-      </section>
-
-      {/* Cara kerja */}
-      <section
-        id="cara-kerja"
-        className="scroll-mt-20 border-y border-slate-200 bg-white px-4 py-16 sm:px-6 lg:px-10 lg:py-24"
-      >
-        <div className="mx-auto grid max-w-7xl gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
-          <Reveal>
-            <h2 className="font-display text-3xl font-extrabold tracking-tight text-[#0e2444] sm:text-4xl">
-              Mulai dalam tiga langkah
-            </h2>
-            <p className="mt-4 max-w-md text-base leading-7 text-slate-600">
-              Tidak perlu instalasi rumit. Cukup buka BIRONA di browser dari laptop atau ponsel.
-            </p>
-          </Reveal>
-
-          <Stagger tag="ol" gap={0.18} amount={0.25} className="relative space-y-8">
-            <span aria-hidden="true" className="absolute bottom-4 left-[19px] top-4 w-px bg-slate-200" />
-            {steps.map((s, i) => (
-              <Item tag="li" key={s.title} className="relative flex gap-5">
-                <span className="font-display relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#12305a] text-sm font-bold text-white ring-8 ring-white">
-                  {i + 1}
-                </span>
-                <div className="min-w-0 pt-1.5">
-                  <h3 className="font-display text-lg font-bold text-[#0e2444]">{s.title}</h3>
-                  <p className="mt-1.5 max-w-lg text-sm leading-6 text-slate-600">{s.text}</p>
+                    Login
+                  </FadeLink>
+                  <FadeLink
+                    to="/register"
+                    className={`rounded-xl bg-[#1c1463] px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-900/20 transition-colors duration-300 hover:bg-[#2c1f8a] sm:px-5 sm:text-base ${focusRing}`}
+                  >
+                    Register
+                  </FadeLink>
                 </div>
-              </Item>
-            ))}
-          </Stagger>
-        </div>
-      </section>
+              </nav>
+            </motion.header>
 
-      {/* Peran */}
-      <section id="peran" className="scroll-mt-20 px-4 py-16 sm:px-6 lg:px-10 lg:py-24">
-        <Reveal amount={0.15} y={40} className="mx-auto max-w-7xl overflow-hidden rounded-[28px] bg-[#0e2444] px-5 py-10 text-white sm:rounded-[32px] sm:px-12 sm:py-16">
-          <div className="grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:items-center lg:gap-16">
-            <div>
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10">
-                <Lock size={22} />
-              </span>
-              <h2 className="font-display mt-6 text-3xl font-extrabold tracking-tight sm:text-4xl">
-                Setiap orang hanya melihat yang perlu dilihat
-              </h2>
-              <p className="mt-4 max-w-md text-base leading-7 text-blue-100/80">
-                Hak akses diatur per peran, sehingga data sensitif tetap aman dan tampilan
-                tidak membingungkan.
-              </p>
+            <section className="relative mx-auto min-h-[560px] max-w-7xl px-4 pb-24 pt-10 sm:px-6 sm:pt-14 lg:px-10 lg:pb-40 lg:pt-16">
+              {ready && (
+                <div className="grid items-start gap-12 lg:grid-cols-2 lg:gap-14">
+                  <Stagger amount={0.1} gap={0.12} delay={0.05} className="min-w-0">
+                    <Item tag="h1" className="font-display text-[2.6rem] leading-[1.12] text-[#1c1463] sm:text-6xl lg:text-7xl">
+                      Operasional kantor
+                      <span className="mt-1 block text-[2.1rem] sm:text-5xl lg:text-[3.4rem]">
+                        rapi dalam satu layar.
+                      </span>
+                    </Item>
 
-              <div className="mt-8 flex flex-col gap-3 sm:mt-9 sm:flex-row">
-                <FadeLink
-                  to="/select-role"
-                  className="group inline-flex items-center justify-center gap-3 rounded-xl bg-white px-6 py-4 text-sm font-semibold text-[#0e2444] transition-colors duration-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  Masuk ke sistem
-                  <ArrowRight size={17} className="transition-transform duration-300 group-hover:translate-x-1" />
-                </FadeLink>
-                <FadeLink
-                  to="/register"
-                  className="inline-flex items-center justify-center rounded-xl border border-white/25 px-6 py-4 text-sm font-semibold text-white transition-colors duration-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                >
-                  Buat akun
-                </FadeLink>
-              </div>
-            </div>
+                    <Item tag="p" className="mt-7 max-w-xl text-base leading-8 text-[#1c1463] sm:mt-9">
+                      BIRONA menyatukan absensi, stok barang, SOP, dan data karyawan di satu
+                      sistem, supaya tim anda tidak lagi berpindah antar spreadsheet dan grup chat.
+                    </Item>
 
-            <Stagger tag="ul" gap={0.14} amount={0.2} className="space-y-3">
-              {roles.map((r) => (
-                <Item
-                  tag="li"
-                  key={r.name}
-                  className="flex items-start gap-4 rounded-2xl border border-white/10 bg-white/5 p-4 sm:p-5"
-                >
-                  <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-[#3d2900]">
-                    <ShieldCheck size={18} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="font-display text-base font-bold">{r.name}</p>
-                    <p className="mt-1 text-sm leading-6 text-blue-100/80">{r.desc}</p>
-                  </div>
-                </Item>
-              ))}
-            </Stagger>
+                    <Item tag="ul" className="mt-8 grid gap-3 sm:mt-10 sm:grid-cols-2 sm:gap-x-9 sm:gap-y-4">
+                      {heroChips.map(({ icon: Icon, t }) => (
+                        <li
+                          key={t}
+                          className={`flex items-center gap-4 rounded-lg px-4 py-3 text-sm font-medium text-white fx-chip ${GRAD}`}
+                        >
+                          <Icon size={22} strokeWidth={1.8} className="shrink-0" />
+                          {t}
+                        </li>
+                      ))}
+                    </Item>
+                  </Stagger>
+
+                  {/* Dashboard preview */}
+                  <Reveal delay={0.2} amount={0.1} y={40} className="min-w-0">
+                    <div className={`${SOFT} fx-float rounded-3xl p-4 sm:p-5`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xl font-bold text-[#1c1463]">Hari ini</p>
+                          <p className="text-sm text-[#1c1463]">Ringkasan operasional kantor.</p>
+                        </div>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-[#b9f7a8] px-2 py-0.5 text-[11px] font-semibold text-black">
+                          <span className="h-1.5 w-1.5 rounded-full bg-black" />
+                          Aktif
+                        </span>
+                      </div>
+
+                      <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
+                        {stats.map(({ icon: Icon, v, lines }) => (
+                          <div key={v} className={`rounded-2xl p-3 text-white fx-chip grad-stat sm:p-4`}>
+                            <Icon size={18} strokeWidth={1.8} />
+                            <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2.5">
+                              <span className="text-2xl font-extrabold leading-none sm:text-3xl">{v}</span>
+                              <span aria-hidden="true" className="hidden h-8 w-px bg-white/80 sm:block" />
+                              <span className="text-[10px] font-medium leading-4 sm:text-[11px]">
+                                {lines.map((l, i) => (
+                                  <span key={l} className="block">{l}{i === 0 && lines.length > 1 ? '' : ''}</span>
+                                ))}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="mt-6 flex items-center justify-between px-1 text-sm">
+                        <span className="font-bold">Absen masuk</span>
+                        <span>Terbaru</span>
+                      </div>
+                      <ul className="mt-3 space-y-4 px-1 pb-2">
+                        {checkins.map((c) => (
+                          <li key={c.n} className="flex items-center gap-3">
+                            <Avatar name={c.n} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-semibold">{c.n}</p>
+                              <p className="truncate text-xs">{c.r}</p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                              <p className="text-sm font-semibold">{c.time}</p>
+                              <p className={`text-xs font-medium ${c.c}`}>{c.s}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:gap-4 lg:pl-14">
+                      <FadeLink
+                        to="/select-role"
+                        className={`group inline-flex items-center justify-center gap-2 rounded-xl bg-[#1c1463] px-6 py-4 text-sm font-semibold text-white shadow-lg shadow-indigo-900/25 transition-colors duration-300 hover:bg-[#2c1f8a] sm:text-base ${focusRing}`}
+                      >
+                        Masuk ke sistem
+                        <ArrowRight size={17} className="transition-transform duration-300 group-hover:translate-x-1" />
+                      </FadeLink>
+                      <FadeLink
+                        to="/register"
+                        className={`inline-flex items-center justify-center rounded-xl bg-[#e9efff] px-6 py-4 text-sm font-semibold text-[#1c1463] shadow-md shadow-indigo-900/10 transition-colors duration-300 hover:bg-[#dbe6ff] sm:text-base ${focusRing}`}
+                      >
+                        Buat akun
+                      </FadeLink>
+                    </div>
+                  </Reveal>
+                </div>
+              )}
+            </section>
           </div>
-        </Reveal>
-      </section>
 
-      {/* Footer */}
-      <Reveal tag="footer" y={16} amount={0.5} className="border-t border-slate-200 px-4 py-8 sm:px-6 lg:px-10">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
-          <Link to="/" className="flex items-center gap-2.5">
-            <LogoMark className="h-8 w-8" />
-            <span className="font-display text-base font-extrabold tracking-tight text-[#12305a]">
-              BIRONA
-            </span>
-          </Link>
-          <p className="text-xs text-slate-500">
-            Sistem manajemen operasional terintegrasi. Hak cipta 2026 BIRONA.
-          </p>
-        </div>
-      </Reveal>
-      </motion.div>
-    </main>
+          {/* Modul */}
+          <section id="modul" className="scroll-mt-20 px-4 py-14 sm:px-6 lg:px-10 lg:py-20">
+            <div className="mx-auto max-w-7xl">
+              <Reveal className="max-w-2xl">
+                <h2 className="font-display text-4xl text-[#1c1463] sm:text-5xl">
+                  Empat modul yang saling terhubung
+                </h2>
+                <p className="mt-3 max-w-xl text-base leading-6 text-[#1c1463]">
+                  Setiap modul memakai data yang sama, perubahan di satu tempat terlihat di tempat lain.
+                </p>
+              </Reveal>
+
+              <Stagger amount={0.08} gap={0.12} className="mt-10 space-y-5 sm:mt-12 sm:space-y-6">
+                {/* Baris 1 */}
+                <div className="grid gap-5 sm:gap-6 lg:grid-cols-[3fr_2fr]">
+                  <Item className={`${CARD} p-5 sm:p-7`}>
+                    <CardTitle icon={Users}>Management Kehadiran</CardTitle>
+                    <p className="mt-3 max-w-md text-sm leading-5">
+                      Pantau absensi dan jadwal kerja karyawan lengkap dengan catatan keterlambatan
+                    </p>
+                    <ul className="mt-5 space-y-2.5">
+                      {days.map((d, i) => (
+                        <li
+                          key={d}
+                          className={`flex items-center justify-between rounded-lg border border-[#a9c4ee] px-4 py-2 text-base font-semibold ${
+                            i === 0 ? 'bg-[#8fb5f1]' : 'bg-[#d3e2fc]'
+                          }`}
+                        >
+                          {d}
+                          <ArrowRight size={18} />
+                        </li>
+                      ))}
+                    </ul>
+                  </Item>
+
+                  <Item className={`rounded-3xl p-5 text-white fx-panel sm:p-7 ${GRAD}`}>
+                    <CardTitle icon={Users} light>Management Karyawan</CardTitle>
+                    <p className="mt-3 max-w-xs text-sm leading-5 text-white/90">
+                      Kelola informasi dan aktivitas tim dari satu profil yang rapi
+                    </p>
+                    <div className="mt-9 flex items-center pl-1">
+                      {people.map((p, i) => (
+                        <span
+                          key={i}
+                          className={`-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold first:ml-0 ${p.tone}`}
+                        >
+                          {p.i}
+                        </span>
+                      ))}
+                      <span className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#5b52b4]/90 text-xs font-bold text-white ring-1 ring-white/30">
+                        22+
+                      </span>
+                    </div>
+                  </Item>
+                </div>
+
+                {/* Baris 2 */}
+                <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+                  <Item className={`${CARD} p-5 sm:p-7`}>
+                    <CardTitle icon={ClipboardList}>Management Inventaris</CardTitle>
+                    <p className="mt-3 text-sm leading-5">
+                      Kelola persediaan barang secara terstruktur dan dapatkan peringatan sebelum stok habis.
+                    </p>
+                    <ul className="mt-6 space-y-3">
+                      {stock.map((s) => {
+                        const tone = stockTone(s.pct)
+                        return (
+                          <li
+                            key={s.name}
+                            className={`flex items-center justify-between rounded-lg px-4 py-2 text-sm font-semibold fx-row ${tone.bar}`}
+                          >
+                            <span className="text-[#1c1463]">{s.name}</span>
+                            <span className={tone.text}>{s.pct}%</span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </Item>
+
+                  <Item className={`${CARD} p-5 sm:p-7`}>
+                    <CardTitle icon={SquarePen}>Standar Operasional</CardTitle>
+                    <p className="mt-3 max-w-md text-sm leading-5">
+                      Akses prosedur kerja dalam satu platform dan tandai langkah yang sudah selesai
+                    </p>
+                    <ul className="mt-8 space-y-3 sm:mt-9">
+                      {sopItems.map((t) => (
+                        <li
+                          key={t}
+                          className="flex items-center justify-between rounded-lg border border-[#a9c4ee] bg-[#d3e2fc] px-4 py-2.5 text-sm font-semibold"
+                        >
+                          {t}
+                          <SquareCheckBig size={19} />
+                        </li>
+                      ))}
+                    </ul>
+                  </Item>
+                </div>
+              </Stagger>
+            </div>
+          </section>
+
+          {/* Cara kerja + Peran */}
+          <div className="relative overflow-hidden">
+            <Wave id="w3" className="left-0 top-0 w-[70%] max-w-[600px] -scale-x-100 sm:w-[44%]" />
+            <Wave id="w4" className="bottom-0 right-0 w-[60%] max-w-[480px] -scale-y-100 sm:w-[34%]" />
+
+            <section id="cara-kerja" className="scroll-mt-20 px-4 pb-10 pt-16 sm:px-6 lg:px-10 lg:pt-20">
+              <div className="mx-auto max-w-6xl">
+                <Reveal className="text-center">
+                  <h2 className="font-display text-4xl text-[#1c1463] sm:text-5xl">
+                    Mulai dalam tiga langkah
+                  </h2>
+                  <p className="mx-auto mt-4 max-w-md text-base leading-6 text-[#1c1463]">
+                    Tidak perlu instalasi rumit. Cukup buka BIRONA di browser dari laptop atau ponsel.
+                  </p>
+                </Reveal>
+
+                <Stagger tag="ol" gap={0.16} amount={0.2} className="mt-12 grid gap-9 sm:mt-14 md:grid-cols-3 md:gap-8">
+                  {steps.map((s, i) => (
+                    <Item
+                      tag="li"
+                      key={s.title}
+                      className="relative rounded-2xl bg-[#d2e3fd] px-7 pb-6 pt-9 fx-card"
+                    >
+                      <span className="absolute -left-2 -top-5 flex h-12 w-12 items-center justify-center rounded-full bg-[#1c1463] text-xl font-bold text-white">
+                        {i + 1}
+                      </span>
+                      <h3 className="text-lg font-bold text-[#1c1463]">{s.title}</h3>
+                      <p className="mt-2 text-sm leading-5 text-[#1c1463]">{s.text}</p>
+                    </Item>
+                  ))}
+                </Stagger>
+              </div>
+            </section>
+
+            <section id="peran" className="scroll-mt-20 px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pb-24">
+              <Reveal
+                amount={0.15}
+                y={40}
+                className={`mx-auto max-w-6xl overflow-hidden rounded-[28px] px-5 py-10 text-white fx-panel sm:rounded-[36px] sm:px-10 sm:py-14 lg:px-14 ${GRAD}`}
+              >
+                <div className="grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-14">
+                  <div>
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 bg-white/10">
+                      <Lock size={20} />
+                    </span>
+                    <h2 className="font-display mt-8 text-3xl leading-tight sm:text-4xl lg:text-[2.6rem]">
+                      Setiap orang hanya melihat yang perlu dilihat
+                    </h2>
+                    <p className="mt-4 max-w-md text-base leading-6 text-white/90">
+                      Hak akses diatur per peran, sehingga data sensitif tetap aman dan tampilan
+                      tidak membingungkan.
+                    </p>
+
+                    <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                      <FadeLink
+                        to="/select-role"
+                        className="group inline-flex items-center justify-center gap-3 rounded-lg bg-white px-6 py-3 text-sm font-semibold text-[#1c1463] transition-colors duration-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        Masuk ke sistem
+                        <ArrowRight size={16} className="transition-transform duration-300 group-hover:translate-x-1" />
+                      </FadeLink>
+                      <FadeLink
+                        to="/register"
+                        className="inline-flex items-center justify-center rounded-lg px-6 py-3 fx-glass text-sm font-semibold text-white transition-colors duration-300 hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        Buat akun
+                      </FadeLink>
+                    </div>
+                  </div>
+
+                  <Stagger tag="ul" gap={0.14} amount={0.2} className="space-y-4">
+                    {roles.map((r) => (
+                      <Item
+                        tag="li"
+                        key={r.name}
+                        className="flex items-center gap-4 rounded-xl px-5 py-4 fx-glass"
+                      >
+                        <Shield size={26} strokeWidth={2.2} className="shrink-0 text-amber-400" />
+                        <div className="min-w-0">
+                          <p className="text-base font-bold">{r.name}</p>
+                          <p className="mt-0.5 text-xs leading-5 text-white/90">{r.desc}</p>
+                        </div>
+                      </Item>
+                    ))}
+                  </Stagger>
+                </div>
+              </Reveal>
+            </section>
+          </div>
+
+          {/* Footer */}
+          <Reveal tag="footer" y={16} amount={0.5} className="border-t border-slate-200 bg-white px-4 py-8 sm:px-6 lg:px-10">
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
+              <Link to="/" className="flex items-center gap-2">
+                <LogoMark className="h-7 w-8 text-[#1c1463]" />
+                <span className="text-base font-bold tracking-tight text-[#1c1463]">BIRONA</span>
+              </Link>
+              <p className="text-xs text-slate-500">
+                Sistem manajemen operasional terintegrasi. Hak cipta 2026 BIRONA.
+              </p>
+            </div>
+          </Reveal>
+        </motion.div>
+      </main>
     </NavContext.Provider>
   )
 }
