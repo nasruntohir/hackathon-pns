@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -227,7 +226,7 @@ export default function MemberLayout({ children }) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col bg-[#102b50] text-white transition-transform duration-300 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[270px] flex-col bg-[#102b50] text-white transition-transform duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         } lg:translate-x-0`}
       >

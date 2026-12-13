@@ -1,8 +1,17 @@
+
+# Firebase credentials
 firebase-keys/
+backend/.env
 
+# Dependencies
 node_modules/
-vendor/ 
+backend/node_modules/
+frontend/node_modules/
 
+# Build
+frontend/dist/
+
+# Environment files
 .env
 .env.*
 !.env.example

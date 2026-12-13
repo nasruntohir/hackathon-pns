@@ -1,9 +1,13 @@
+const crypto = require("crypto");
+
 const db = require("../config/firebase");
+const bucket = db.bucket;
 const AppError = require("../utils/AppError");
 
 const ATTENDANCE_PATH = "attendance";
 const EMPLOYEES_PATH = "employees";
 const SCHEDULES_PATH = "shiftSchedules";
+const PHOTO_FOLDER = "attendance-selfies";
 
 function nowIso() {
   return new Date().toISOString();
@@ -46,7 +50,9 @@ function filterAndSort(rows, employeeId) {
     .sort(
       (a, b) =>
         String(a.work_date).localeCompare(String(b.work_date)) ||
-        String(a.employee_name || "").localeCompare(String(b.employee_name || ""))
+        String(a.employee_name || "").localeCompare(
+          String(b.employee_name || "")
+        )
     );
 }
 
@@ -58,14 +64,28 @@ async function getEmployee(employeeId) {
   const employee = snapshot.val();
 
   if (!employee) {
-    throw new AppError("Karyawan tidak ditemukan", 404, "EMPLOYEE_NOT_FOUND");
+    throw new AppError(
+      "Karyawan tidak ditemukan",
+      404,
+      "EMPLOYEE_NOT_FOUND"
+    );
   }
 
   if (employee.is_active === false) {
-    throw new AppError("Karyawan tidak aktif", 400, "EMPLOYEE_INACTIVE");
+    throw new AppError(
+      "Karyawan tidak aktif",
+      400,
+      "EMPLOYEE_INACTIVE"
+    );
   }
 
   return employee;
+}
+
+function timeToMinutes(value) {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || ""));
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
 }
 
 async function getScheduleStartTime(workDate, employeeId) {
@@ -73,8 +93,89 @@ async function getScheduleStartTime(workDate, employeeId) {
     .ref(`${SCHEDULES_PATH}/${workDate}/${employeeId}`)
     .once("value");
 
-  return snapshot.val()?.start_time || null;
+  return (
+    snapshot.val()?.start_time ||
+    String(process.env.ATTENDANCE_START_TIME || "08:00").trim()
+  );
 }
+
+// ==========================================
+// VALIDATE AND UPLOAD SELFIE
+// ==========================================
+
+async function uploadAttendancePhoto(photoBase64, employeeId, workDate) {
+  const match = String(photoBase64 || "").match(
+    /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/
+  );
+
+  if (!match) {
+    throw new AppError(
+      "Format foto tidak valid. Gunakan JPEG, PNG, atau WEBP.",
+      400,
+      "INVALID_PHOTO"
+    );
+  }
+
+  const imageType = match[1] === "jpg" ? "jpeg" : match[1];
+  const imageBuffer = Buffer.from(match[2], "base64");
+
+  if (!imageBuffer.length) {
+    throw new AppError("Foto kosong", 400, "EMPTY_PHOTO");
+  }
+
+  const maxSize = 5 * 1024 * 1024;
+
+  if (imageBuffer.length > maxSize) {
+    throw new AppError(
+      "Ukuran foto maksimal 5 MB",
+      413,
+      "PHOTO_TOO_LARGE"
+    );
+  }
+
+  if (!bucket) {
+    return {
+      file: null,
+      photoUrl: String(photoBase64),
+      photoPath: null,
+      photoSize: imageBuffer.length,
+      photoContentType: `image/${imageType}`,
+    };
+  }
+
+  const extension = imageType === "jpeg" ? "jpg" : imageType;
+  const fileName = `${PHOTO_FOLDER}/${workDate}/${employeeId}/${crypto.randomUUID()}.${extension}`;
+  const file = bucket.file(fileName);
+  const downloadToken = crypto.randomUUID();
+
+  await file.save(imageBuffer, {
+    resumable: false,
+    metadata: {
+      contentType: `image/${imageType}`,
+      metadata: {
+        firebaseStorageDownloadTokens: downloadToken,
+        employeeId,
+        workDate,
+      },
+    },
+  });
+
+  const photoUrl =
+    `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/` +
+    `${encodeURIComponent(fileName)}?alt=media&token=${downloadToken}`;
+
+  return {
+    file,
+    photoUrl,
+    photoPath: fileName,
+    photoSize: imageBuffer.length,
+    photoContentType: `image/${imageType}`,
+  };
+}
+
+// ==========================================
+// LIST ATTENDANCE
+// ==========================================
 
 async function listAttendance({ date, from, to, employeeId }) {
   if (date) {
@@ -98,6 +199,10 @@ async function listAttendance({ date, from, to, employeeId }) {
   return filterAndSort(flattenAttendance(snapshot.val()), employeeId);
 }
 
+// ==========================================
+// GET ATTENDANCE DETAIL
+// ==========================================
+
 async function getAttendance(workDate, employeeId) {
   const snapshot = await db
     .ref(`${ATTENDANCE_PATH}/${workDate}/${employeeId}`)
@@ -111,15 +216,36 @@ async function getAttendance(workDate, employeeId) {
     );
   }
 
-  return { work_date: workDate, employee_id: employeeId, ...snapshot.val() };
+  return {
+    work_date: workDate,
+    employee_id: employeeId,
+    ...snapshot.val(),
+  };
 }
 
-async function checkIn({ employeeId, workDate, checkIn, notes }) {
+// ==========================================
+// CHECK IN WITH PHOTO AND GPS
+// ==========================================
+
+async function checkIn({
+  employeeId,
+  workDate,
+  checkIn,
+  notes,
+  photoBase64,
+  location,
+}) {
   const employee = await getEmployee(employeeId);
+
   const date = workDate || todayWIB();
   const time = checkIn || timeWIB();
 
-  const ref = db.ref(`${ATTENDANCE_PATH}/${date}/${employeeId}`);
+  const ref = db.ref(
+    `${ATTENDANCE_PATH}/${date}/${employeeId}`
+  );
+
+  // Periksa terlebih dahulu agar tidak mengunggah foto jika
+  // karyawan sudah check-in.
   const existing = await ref.once("value");
 
   if (existing.exists()) {
@@ -130,31 +256,124 @@ async function checkIn({ employeeId, workDate, checkIn, notes }) {
     );
   }
 
-  const startTime = await getScheduleStartTime(date, employeeId);
+  if (
+    !location ||
+    !Number.isFinite(location.latitude) ||
+    !Number.isFinite(location.longitude) ||
+    !Number.isFinite(location.accuracy)
+  ) {
+    throw new AppError(
+      "Data lokasi GPS tidak valid",
+      400,
+      "INVALID_LOCATION"
+    );
+  }
 
-  const payload = {
-    employee_id: employeeId,
-    employee_name: employee.name || null,
-    work_date: date,
-    check_in: time,
-    check_out: null,
-    status: startTime && time > startTime ? "late" : "present",
-    notes: notes || null,
-    created_at: nowIso(),
-    updated_at: nowIso(),
-  };
+  // Upload selfie ke Firebase Storage.
+  const uploadedPhoto = await uploadAttendancePhoto(
+    photoBase64,
+    employeeId,
+    date
+  );
 
-  await ref.set(payload);
+  try {
+    const startTime = await getScheduleStartTime(date, employeeId);
+    const graceMinutes = Math.max(
+      0,
+      Number.parseInt(process.env.LATE_GRACE_MINUTES || "10", 10) || 0
+    );
+    const checkInMinutes = timeToMinutes(time);
+    const startMinutes = timeToMinutes(startTime);
+    const isLate =
+      checkInMinutes !== null &&
+      startMinutes !== null &&
+      checkInMinutes > startMinutes + graceMinutes;
 
-  return payload;
+    const timestamp = nowIso();
+
+    const payload = {
+      employee_id: employeeId,
+      employee_name: employee.name || null,
+      work_date: date,
+      check_in: time,
+      check_out: null,
+      status: isLate ? "late" : "present",
+      scheduled_start: startTime,
+      late_grace_minutes: graceMinutes,
+      notes: notes || null,
+
+      location: {
+        latitude: location.latitude,
+        longitude: location.longitude,
+        accuracy: location.accuracy,
+      },
+
+      photo: {
+        url: uploadedPhoto.photoUrl,
+        path: uploadedPhoto.photoPath,
+        size: uploadedPhoto.photoSize,
+        content_type: uploadedPhoto.photoContentType,
+      },
+
+      created_at: timestamp,
+      updated_at: timestamp,
+    };
+
+    // Transaction mencegah dua permintaan check-in bersamaan
+    // membuat dua catatan untuk karyawan yang sama.
+    const result = await ref.transaction((current) => {
+      if (current !== null) {
+        return;
+      }
+
+      return payload;
+    });
+
+    if (!result.committed) {
+      throw new AppError(
+        "Karyawan sudah check-in di tanggal tersebut",
+        409,
+        "ALREADY_CHECKED_IN"
+      );
+    }
+
+    return payload;
+  } catch (error) {
+    // Hapus foto jika penyimpanan catatan absensi gagal.
+    try {
+      if (uploadedPhoto.file) {
+        await uploadedPhoto.file.delete();
+      }
+    } catch (cleanupError) {
+      console.error(
+        "Gagal membersihkan foto absensi:",
+        cleanupError.message
+      );
+    }
+
+    throw error;
+  }
 }
 
-async function checkOut({ employeeId, workDate, checkOut: checkOutTime, notes }) {
-  const employee = await getEmployee(employeeId);
+// ==========================================
+// CHECK OUT
+// ==========================================
+
+async function checkOut({
+  employeeId,
+  workDate,
+  checkOut: checkOutTime,
+  notes,
+}) {
+  await getEmployee(employeeId);
+
   const date = workDate || todayWIB();
   const time = checkOutTime || timeWIB();
 
-  const ref = db.ref(`${ATTENDANCE_PATH}/${date}/${employeeId}`);
+  const ref = db.ref(
+    `${ATTENDANCE_PATH}/${date}/${employeeId}`
+  );
+
   const snapshot = await ref.once("value");
 
   if (!snapshot.exists()) {
@@ -188,15 +407,33 @@ async function checkOut({ employeeId, workDate, checkOut: checkOutTime, notes })
     updated_at: nowIso(),
   };
 
-  if (notes !== undefined) payload.notes = notes || null;
+  if (notes !== undefined) {
+    payload.notes = notes || null;
+  }
 
   await ref.update(payload);
 
-  return { work_date: date, ...current, ...payload, employee_id: employeeId };
+  return {
+    work_date: date,
+    ...current,
+    ...payload,
+    employee_id: employeeId,
+  };
 }
 
-async function updateAttendance({ workDate, employeeId, patch }) {
-  const ref = db.ref(`${ATTENDANCE_PATH}/${workDate}/${employeeId}`);
+// ==========================================
+// UPDATE ATTENDANCE
+// ==========================================
+
+async function updateAttendance({
+  workDate,
+  employeeId,
+  patch,
+}) {
+  const ref = db.ref(
+    `${ATTENDANCE_PATH}/${workDate}/${employeeId}`
+  );
+
   const snapshot = await ref.once("value");
 
   if (!snapshot.exists()) {
@@ -207,7 +444,11 @@ async function updateAttendance({ workDate, employeeId, patch }) {
     );
   }
 
-  const payload = { ...patch, updated_at: nowIso() };
+  const payload = {
+    ...patch,
+    updated_at: nowIso(),
+  };
+
   await ref.update(payload);
 
   return {
@@ -218,8 +459,15 @@ async function updateAttendance({ workDate, employeeId, patch }) {
   };
 }
 
+// ==========================================
+// DELETE ATTENDANCE
+// ==========================================
+
 async function deleteAttendance(workDate, employeeId) {
-  const ref = db.ref(`${ATTENDANCE_PATH}/${workDate}/${employeeId}`);
+  const ref = db.ref(
+    `${ATTENDANCE_PATH}/${workDate}/${employeeId}`
+  );
+
   const snapshot = await ref.once("value");
 
   if (!snapshot.exists()) {
@@ -230,9 +478,48 @@ async function deleteAttendance(workDate, employeeId) {
     );
   }
 
+  const attendance = snapshot.val();
+
   await ref.remove();
 
-  return { work_date: workDate, employee_id: employeeId, ...snapshot.val() };
+  // Hapus foto terkait jika ada.
+  if (attendance.photo?.path && bucket) {
+    try {
+      await bucket.file(attendance.photo.path).delete();
+    } catch (error) {
+      console.error(
+        "Gagal menghapus foto absensi:",
+        error.message
+      );
+    }
+  }
+
+  return {
+    work_date: workDate,
+    employee_id: employeeId,
+    ...attendance,
+  };
+}
+
+// ==========================================
+// GET TODAY ATTENDANCE
+// ==========================================
+
+async function getTodayAttendance(employeeId) {
+  const date = todayWIB();
+  const snapshot = await db
+    .ref(`${ATTENDANCE_PATH}/${date}/${employeeId}`)
+    .once("value");
+
+  if (!snapshot.exists()) {
+    return null;
+  }
+
+  return {
+    work_date: date,
+    employee_id: employeeId,
+    ...snapshot.val(),
+  };
 }
 
 module.exports = {
@@ -242,4 +529,5 @@ module.exports = {
   checkOut,
   updateAttendance,
   deleteAttendance,
+  getTodayAttendance,
 };

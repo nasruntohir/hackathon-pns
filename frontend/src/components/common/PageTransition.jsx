@@ -3,18 +3,21 @@ import { motion } from 'motion/react'
 const pageVariants = {
   initial: {
     opacity: 0,
-    y: 10,
-    filter: 'blur(3px)',
+    y: 12,
+    scale: 0.995,
+    filter: 'blur(4px)',
   },
   animate: {
     opacity: 1,
     y: 0,
+    scale: 1,
     filter: 'blur(0px)',
   },
   exit: {
     opacity: 0,
-    y: -6,
-    filter: 'blur(2px)',
+    y: -8,
+    scale: 0.995,
+    filter: 'blur(3px)',
   },
 }
 
@@ -26,7 +29,7 @@ export default function PageTransition({ children }) {
       animate="animate"
       exit="exit"
       transition={{
-        duration: 0.32,
+        duration: 0.38,
         ease: [0.22, 1, 0.36, 1],
       }}
       className="min-h-full w-full"

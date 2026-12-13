@@ -1,3 +1,9 @@
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap');
+
+/* Font global (sebelumnya hanya ada di <style> halaman landing, jadi hilang saat pindah halaman) */
+.font-display { font-family: 'Anton', 'Impact', 'Arial Narrow', sans-serif; font-weight: 400; letter-spacing: 0.02em; }
+.font-body { font-family: 'Inter', system-ui, sans-serif; }
+
 /* ===== BIRONA: token + efek frame Figma =====
    CSS bawaan template Vite (.counter, .hero, #next-steps, dst) sudah tidak dipakai, jadi diganti file ini. */
 

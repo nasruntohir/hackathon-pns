@@ -52,8 +52,11 @@ export default function Login() {
 
   useEffect(() => {
     const session = getSession()
-    if (session) navigate(homePathFor(session.user?.role), { replace: true })
-  }, [navigate])
+    const sessionRole = resolveRole(session?.user?.role)
+    if (session && sessionRole === roleKey) {
+      navigate(homePathFor(session.user?.role), { replace: true })
+    }
+  }, [navigate, roleKey])
 
   if (!role) return <Navigate to="/select-role" replace />
 

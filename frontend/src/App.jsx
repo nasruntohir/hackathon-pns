@@ -17,7 +17,6 @@ import {
 import './App.css'
 
 const fontCss = `
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700;800&display=swap');
 .font-display { font-family: 'Anton', 'Impact', 'Arial Narrow', sans-serif; font-weight: 400; letter-spacing: 0.02em; }
 .font-body { font-family: 'Inter', system-ui, sans-serif; }
 html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }

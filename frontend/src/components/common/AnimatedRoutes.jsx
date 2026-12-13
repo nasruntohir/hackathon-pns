@@ -15,13 +15,17 @@ import DashboardLayout from '../../layouts/DashboardLayout'
 import DashboardOverview from '../../pages/dashboard/DashboardOverview'
 import ModulePlaceholder from '../../pages/dashboard/ModulePlaceholder'
 import ManagerMenu from '../../pages/dashboard/ManagerMenu'
+import ManagerShift from '../../pages/dashboard/ManagerShift'
+import Attendance from '../../pages/dashboard/Attendance'
+import ManagerEmployees from '../../pages/dashboard/ManagerEmployees'
+import ManagerAttendance from '../../pages/dashboard/ManagerAttendance'
+import ManagerSOP from '../../pages/dashboard/ManagerSOP'
 
 // Member
 import MemberLayout from '../../layouts/MemberLayout'
 import MemberLogin from '../../pages/member/MemberLogin'
 import MemberRegister from '../../pages/member/MemberRegister'
 import MemberDashboard from '../../pages/member/MemberDashboard'
-import MemberScan from '../../pages/member/MemberScan'
 import MemberOrders from '../../pages/member/MemberOrders'
 import MemberBenefits from '../../pages/member/MemberBenefits'
 import MemberProfile from '../../pages/member/MemberProfile'
@@ -29,6 +33,11 @@ import MemberMenu from '../../pages/member/MemberMenu'
 import MemberCart from '../../pages/member/MemberCart'
 import MemberCheckout from '../../pages/member/MemberCheckout'
 import MemberOrderSuccess from '../../pages/member/MemberOrderSuccess'
+import EmployeeSOP from '../../pages/employee/SOP'
+
+// ==========================================
+// MANAGER ROUTES
+// ==========================================
 
 function ManagerRoutes() {
   return (
@@ -38,32 +47,23 @@ function ManagerRoutes() {
 
         <Route
           path="shift"
-          element={
-            <ModulePlaceholder
-              title="Atur Shift"
-              description="Kelola jadwal kerja karyawan, pembagian shift, jam masuk, dan jam pulang."
-            />
-          }
+          element={<ManagerShift />}
         />
 
         <Route
+          path="employees"
+          element={<ManagerEmployees />}
+        />
+
+        {/* Monitoring Absensi Manager - tahap berikutnya */}
+        <Route
           path="attendance"
-          element={
-            <ModulePlaceholder
-              title="Kehadiran Karyawan"
-              description="Pantau aktivitas kehadiran karyawan, status masuk, keterlambatan, dan ketidakhadiran."
-            />
-          }
+          element={<ManagerAttendance />}
         />
 
         <Route
           path="sop"
-          element={
-            <ModulePlaceholder
-              title="Manajemen SOP"
-              description="Buat, perbarui, dan kelola standar operasional yang akan digunakan oleh karyawan."
-            />
-          }
+          element={<ManagerSOP />}
         />
 
         <Route
@@ -122,6 +122,16 @@ function ManagerRoutes() {
         />
 
         <Route
+          path="employees"
+          element={
+            <ModulePlaceholder
+              title="Kelola Karyawan"
+              description="Tambah, ubah, dan hapus data karyawan serta atur akses mereka."
+            />
+          }
+        />
+
+        <Route
           path="*"
           element={<Navigate to="/manager" replace />}
         />
@@ -130,30 +140,28 @@ function ManagerRoutes() {
   )
 }
 
+// ==========================================
+// EMPLOYEE ROUTES
+// ==========================================
+
 function EmployeeRoutes() {
   return (
     <DashboardLayout role="employee">
       <Routes>
-        <Route index element={<DashboardOverview role="employee" />} />
+        <Route
+          index
+          element={<DashboardOverview role="employee" />}
+        />
 
+        {/* ABSENSI KARYAWAN */}
         <Route
           path="attendance"
-          element={
-            <ModulePlaceholder
-              title="Absensi"
-              description="Lakukan absensi menggunakan kamera dan lokasi sesuai ketentuan."
-            />
-          }
+          element={<Attendance />}
         />
 
         <Route
           path="sop"
-          element={
-            <ModulePlaceholder
-              title="Standar Operasional"
-              description="Lihat panduan dan prosedur kerja yang telah diterbitkan manager."
-            />
-          }
+          element={<EmployeeSOP />}
         />
 
         <Route
@@ -185,7 +193,10 @@ function EmployeeRoutes() {
   )
 }
 
-// Member: layout tetap, hanya konten halaman yang berganti.
+// ==========================================
+// MEMBER ROUTES
+// ==========================================
+
 function MemberRoutes() {
   const location = useLocation()
 
@@ -202,7 +213,6 @@ function MemberRoutes() {
           <Routes location={location}>
             <Route index element={<MemberDashboard />} />
             <Route path="dashboard" element={<MemberDashboard />} />
-            <Route path="scan" element={<MemberScan />} />
             <Route path="orders" element={<MemberOrders />} />
             <Route path="benefits" element={<MemberBenefits />} />
             <Route path="profile" element={<MemberProfile />} />
@@ -222,6 +232,10 @@ function MemberRoutes() {
   )
 }
 
+// ==========================================
+// MAIN ANIMATED ROUTES
+// ==========================================
+
 export default function AnimatedRoutes() {
   const location = useLocation()
 
@@ -232,6 +246,8 @@ export default function AnimatedRoutes() {
   return (
     <AnimatePresence mode="wait" initial={false}>
       <Routes location={location} key={routeKey}>
+
+        {/* LANDING PAGE */}
         <Route
           path="/"
           element={
@@ -241,6 +257,7 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* AUTHENTICATION */}
         <Route
           path="/select-role"
           element={
@@ -268,6 +285,7 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* MEMBER AUTHENTICATION */}
         <Route
           path="/member/login"
           element={
@@ -286,8 +304,13 @@ export default function AnimatedRoutes() {
           }
         />
 
-        <Route path="/member/*" element={<MemberRoutes />} />
+        {/* MEMBER */}
+        <Route
+          path="/member/*"
+          element={<MemberRoutes />}
+        />
 
+        {/* MANAGER */}
         <Route
           path="/manager/*"
           element={
@@ -299,6 +322,7 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* EMPLOYEE */}
         <Route
           path="/employee/*"
           element={
@@ -310,10 +334,12 @@ export default function AnimatedRoutes() {
           }
         />
 
+        {/* FALLBACK */}
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
+
       </Routes>
     </AnimatePresence>
   )

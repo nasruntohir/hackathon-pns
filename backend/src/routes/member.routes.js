@@ -1,9 +1,12 @@
+
 const router = require("express").Router();
+
 const asyncHandler = require("../utils/asyncHandler");
-const requireMember = require("../middlewares/auth.middleware");
+const { authenticate, allowRoles } = require("../middleware/auth.middleware");
 const controller = require("../controllers/member.controller");
 
-router.use(requireMember);
+// Semua endpoint hanya bisa diakses oleh akun member.
+router.use(authenticate, allowRoles("member"));
 
 router.get("/me", asyncHandler(controller.me));
 router.patch("/profile", asyncHandler(controller.updateProfile));
