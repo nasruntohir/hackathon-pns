@@ -15,6 +15,8 @@ import {
   ShieldCheck,
   CheckCircle2,
 } from 'lucide-react'
+import { getErrorMessage } from '../service/api'
+import { registerMember, saveSession } from '../service/memberService'
 
 export default function MemberRegister() {
   const navigate = useNavigate()
@@ -26,6 +28,7 @@ export default function MemberRegister() {
   const [verified, setVerified] = useState(false)
   const [captchaChecked, setCaptchaChecked] = useState(false)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -68,7 +71,7 @@ export default function MemberRegister() {
     }
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
     if (
@@ -102,18 +105,24 @@ export default function MemberRegister() {
       return
     }
 
-    localStorage.setItem(
-      'birona_member',
-      JSON.stringify({
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        tier: 'Bronze Member',
-        points: 0,
-      })
-    )
+    setError('')
+    setIsSubmitting(true)
 
-    navigate('/member/dashboard')
+    try {
+      const session = await registerMember({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        phone: formData.phone.trim(),
+        password: formData.password,
+      })
+
+      saveSession(session)
+      navigate('/member/dashboard', { replace: true })
+    } catch (registerError) {
+      setError(getErrorMessage(registerError))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const inputClass =
@@ -398,9 +407,10 @@ export default function MemberRegister() {
 
             <button
               type="submit"
-              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] active:scale-[0.99]"
+              disabled={isSubmitting}
+              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Buat Akun Member
+              {isSubmitting ? 'Memproses...' : 'Buat Akun Member'}
               <ArrowRight size={17} className="transition-transform group-hover:translate-x-1" />
             </button>
           </form>

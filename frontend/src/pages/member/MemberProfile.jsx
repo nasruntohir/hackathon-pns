@@ -20,6 +20,13 @@ import {
   X,
   RotateCcw,
 } from 'lucide-react'
+import { getErrorMessage } from '../service/api'
+import {
+  changePassword,
+  getMe,
+  updateCachedMember,
+  updateProfile,
+} from '../service/memberService'
 
 function getMember() {
   try {
@@ -33,11 +40,11 @@ function getMember() {
   }
 
   return {
-    name: 'Farras Ghalyandra',
-    email: 'member@birona.id',
-    phone: '081234567890',
-    tier: 'Gold Member',
-    points: 2450,
+    name: 'Member BIRONA',
+    email: '',
+    phone: '',
+    tier: 'Bronze',
+    points_balance: 0,
   }
 }
 
@@ -143,6 +150,29 @@ export default function MemberProfile() {
   const fileInputRef = useRef(null)
 
   useEffect(() => {
+    let active = true
+
+    getMe()
+      .then((latest) => {
+        if (!active) return
+
+        setMember(latest)
+        setFormData({
+          name: latest.name || '',
+          email: latest.email || '',
+          phone: latest.phone || '',
+        })
+        setProfilePhoto(latest.profile_photo_url || '')
+        updateCachedMember(latest)
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
     if (!notice) return
 
     const timeout = setTimeout(() => {
@@ -198,10 +228,7 @@ export default function MemberProfile() {
           profilePhoto: photo,
         }
 
-        localStorage.setItem(
-          'birona_member',
-          JSON.stringify(updated)
-        )
+        updateCachedMember(updated)
 
         setNotice({
           type: 'success',
@@ -230,7 +257,7 @@ export default function MemberProfile() {
     setMember(updated)
 
     try {
-      localStorage.setItem('birona_member', JSON.stringify(updated))
+      updateCachedMember(updated)
     } catch {
       // Tidak ada tindakan tambahan.
     }
@@ -241,7 +268,7 @@ export default function MemberProfile() {
     })
   }
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const name = formData.name.trim()
     const email = formData.email.trim()
     const phone = formData.phone.trim()
@@ -274,36 +301,30 @@ export default function MemberProfile() {
 
     setIsSaving(true)
 
-    const updatedMember = {
-      ...member,
-      name,
-      email,
-      phone,
-      profilePhoto,
-    }
-
     try {
-      localStorage.setItem(
-        'birona_member',
-        JSON.stringify(updatedMember)
-      )
+      const latest = await updateProfile({ name, phone })
+      const updatedMember = {
+        ...latest,
+        profilePhoto,
+      }
 
       setMember(updatedMember)
       setFormData({
-        name,
-        email,
-        phone,
+        name: latest.name || name,
+        email: latest.email || email,
+        phone: latest.phone || phone,
       })
       setIsEditing(false)
+      updateCachedMember(updatedMember)
 
       setNotice({
         type: 'success',
         message: 'Informasi profil berhasil disimpan.',
       })
-    } catch {
+    } catch (error) {
       setNotice({
         type: 'error',
-        message: 'Gagal menyimpan perubahan profil.',
+        message: getErrorMessage(error),
       })
     } finally {
       setIsSaving(false)
@@ -320,7 +341,7 @@ export default function MemberProfile() {
     setIsEditing(false)
   }
 
-  const handlePasswordChange = (event) => {
+  const handlePasswordChange = async (event) => {
     event.preventDefault()
 
     if (
@@ -351,11 +372,28 @@ export default function MemberProfile() {
       return
     }
 
-    // Belum ada autentikasi backend untuk memvalidasi password lama.
-    setNotice({
-      type: 'error',
-      message: 'Fitur ubah password akan diaktifkan setelah Firebase Authentication terhubung.',
-    })
+    try {
+      await changePassword({
+        current_password: passwordData.current,
+        new_password: passwordData.newPassword,
+      })
+
+      setPasswordData({
+        current: '',
+        newPassword: '',
+        confirm: '',
+      })
+
+      setNotice({
+        type: 'success',
+        message: 'Password berhasil diubah.',
+      })
+    } catch (error) {
+      setNotice({
+        type: 'error',
+        message: getErrorMessage(error),
+      })
+    }
   }
 
   const updateNotification = (field, value) => {
@@ -496,7 +534,9 @@ export default function MemberProfile() {
 
               <span className="inline-flex items-center gap-1 rounded-full border border-[#d7b56d]/30 bg-[#d7b56d]/15 px-2.5 py-1 text-[9px] font-bold text-[#e5c782]">
                 <Crown size={11} />
-                {member.tier || 'Bronze Member'}
+                {String(member.tier || 'Bronze')
+                  .replace(/\s*member$/i, '')}{' '}
+                Member
               </span>
             </div>
 
@@ -586,7 +626,7 @@ export default function MemberProfile() {
             value={formData.email}
             onChange={(event) => updateField('email', event.target.value)}
             placeholder="nama@email.com"
-            disabled={!isEditing}
+            disabled
           />
 
           <FormField
@@ -601,7 +641,10 @@ export default function MemberProfile() {
           <FormField
             label="Status Membership"
             icon={Crown}
-            value={member.tier || 'Bronze Member'}
+            value={`${String(member.tier || 'Bronze').replace(
+              /\s*member$/i,
+              ''
+            )} Member`}
             disabled
           />
         </div>

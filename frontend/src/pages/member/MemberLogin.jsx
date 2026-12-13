@@ -1,6 +1,6 @@
 
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
   ArrowLeft,
@@ -13,9 +13,12 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
+import { getErrorMessage } from '../service/api'
+import { loginMember, saveSession } from '../service/memberService'
 
 export default function MemberLogin() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const [showPassword, setShowPassword] = useState(false)
   const [formData, setFormData] = useState({
@@ -24,6 +27,7 @@ export default function MemberLogin() {
   })
   const [captchaChecked, setCaptchaChecked] = useState(false)
   const [error, setError] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -36,7 +40,7 @@ export default function MemberLogin() {
     setError('')
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
 
     if (!formData.email || !formData.password) {
@@ -49,18 +53,29 @@ export default function MemberLogin() {
       return
     }
 
-    // Simulasi login frontend sementara.
-    // Autentikasi sebenarnya akan dihubungkan ke Firebase nanti.
-    localStorage.setItem(
-      'birona_member',
-      JSON.stringify({
-        name: 'Farras Ghalyandra',
-        email: formData.email,
-        tier: 'Gold Member',
-      })
-    )
+    setError('')
+    setIsSubmitting(true)
 
-    navigate('/member/dashboard')
+    try {
+      const session = await loginMember({
+        email: formData.email.trim(),
+        password: formData.password,
+      })
+
+      saveSession(session)
+
+      const redirect = searchParams.get('redirect')
+      const target =
+        redirect && redirect.startsWith('/member/')
+          ? redirect
+          : '/member/dashboard'
+
+      navigate(target, { replace: true })
+    } catch (loginError) {
+      setError(getErrorMessage(loginError))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -300,9 +315,10 @@ export default function MemberLogin() {
             {/* Submit */}
             <button
               type="submit"
-              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] active:scale-[0.99]"
+              disabled={isSubmitting}
+              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              Masuk ke Member Area
+              {isSubmitting ? 'Memproses...' : 'Masuk ke Member Area'}
               <ArrowRight
                 size={17}
                 className="transition-transform group-hover:translate-x-1"

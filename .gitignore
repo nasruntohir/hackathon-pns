@@ -1,0 +1,8 @@
+firebase-keys/
+
+node_modules/
+vendor/ 
+
+.env
+.env.*
+!.env.example

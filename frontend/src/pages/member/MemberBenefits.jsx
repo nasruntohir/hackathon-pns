@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
 import {
   Award,
@@ -14,11 +14,15 @@ import {
   TicketPercent,
   Wallet,
   X,
-  Zap,
-  ShoppingBag,
-  ArrowRight,
   Info,
 } from 'lucide-react'
+import { getErrorMessage } from '../service/api'
+import {
+  getMe,
+  getMyVouchers,
+  redeemVoucher,
+  updateCachedMember,
+} from '../service/memberService'
 
 const rewards = [
   {
@@ -151,10 +155,11 @@ function getMember() {
   }
 
   return {
-    name: 'Farras Ghalyandra',
-    email: 'member@birona.id',
-    tier: 'Gold Member',
-    points: 2450,
+    name: 'Member BIRONA',
+    email: '',
+    tier: 'Bronze',
+    points_balance: 0,
+    lifetime_points: 0,
   }
 }
 
@@ -243,12 +248,23 @@ function RewardCard({ reward, memberPoints, onRedeem, index }) {
 
 function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
   const [confirmed, setConfirmed] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
   if (!reward) return null
 
-  const handleConfirm = () => {
-    onConfirm(reward)
-    setConfirmed(true)
+  const handleConfirm = async () => {
+    setIsSubmitting(true)
+    setSubmitError('')
+
+    try {
+      await onConfirm(reward)
+      setConfirmed(true)
+    } catch (error) {
+      setSubmitError(getErrorMessage(error))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -353,24 +369,32 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
               <div className="mt-5 flex items-start gap-2 rounded-xl bg-amber-50 p-3">
                 <Info size={15} className="mt-0.5 shrink-0 text-amber-600" />
                 <p className="text-[10px] leading-relaxed text-amber-800">
-                  Penukaran poin bersifat final dalam simulasi ini. Pastikan reward yang dipilih sudah sesuai.
+                  Poin akan langsung dipotong setelah penukaran berhasil.
                 </p>
               </div>
+
+              {submitError && (
+                <div className="mt-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-[10px] leading-relaxed text-red-600">
+                  {submitError}
+                </div>
+              )}
 
               <div className="mt-6 flex gap-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-11 flex-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-500 hover:bg-slate-50"
+                  disabled={isSubmitting}
+                  className="h-11 flex-1 rounded-xl border border-slate-200 text-xs font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-60"
                 >
                   Kembali
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirm}
-                  className="h-11 flex-1 rounded-xl bg-[#102b50] text-xs font-bold text-white hover:bg-[#1b416f]"
+                  disabled={isSubmitting}
+                  className="h-11 flex-1 rounded-xl bg-[#102b50] text-xs font-bold text-white hover:bg-[#1b416f] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Konfirmasi Tukar
+                  {isSubmitting ? 'Memproses...' : 'Konfirmasi Tukar'}
                 </button>
               </div>
             </>
@@ -387,8 +411,49 @@ export default function MemberBenefits() {
   const [selectedReward, setSelectedReward] = useState(null)
   const [redeemedRewards, setRedeemedRewards] = useState([])
 
-  const memberPoints = Number(member.points ?? 2450)
+  const memberPoints = Number(
+    member.points_balance ?? member.points ?? 0
+  )
+  const lifetimePoints = Number(
+    member.lifetime_points ?? memberPoints
+  )
   const tierName = getTierName(member.tier)
+
+  useEffect(() => {
+    let active = true
+
+    Promise.all([getMe(), getMyVouchers().catch(() => [])])
+      .then(([latestMember, vouchers]) => {
+        if (!active) return
+
+        setMember(latestMember)
+        updateCachedMember(latestMember)
+
+        const mappedVouchers = vouchers.map((voucher) => {
+          const reward = rewards.find(
+            (item) => item.name === voucher.name
+          )
+
+          return {
+            ...(reward || {}),
+            id: voucher.id,
+            name: voucher.name,
+            description: voucher.description,
+            code: voucher.code,
+            redeemedAt: new Date(
+              voucher.redeemed_at
+            ).toLocaleDateString('id-ID'),
+          }
+        })
+
+        setRedeemedRewards(mappedVouchers)
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const currentTier = useMemo(() => {
     return tiers.find(
@@ -400,16 +465,21 @@ export default function MemberBenefits() {
     (tier) => tier.minimum > currentTier.minimum
   )
 
+  const nextTierPoints =
+    Number(member.next_tier_min_points) || nextTier?.minimum
+
   const tierProgress = nextTier
-    ? Math.min(
-        100,
-        Math.max(
-          0,
-          ((memberPoints - currentTier.minimum) /
-            (nextTier.minimum - currentTier.minimum)) *
-            100
+    ? Number.isFinite(Number(member.tier_progress_percent))
+      ? Number(member.tier_progress_percent)
+      : Math.min(
+          100,
+          Math.max(
+            0,
+            ((lifetimePoints - currentTier.minimum) /
+              (nextTier.minimum - currentTier.minimum)) *
+              100
+          )
         )
-      )
     : 100
 
   const filteredRewards = rewards.filter(
@@ -422,30 +492,27 @@ export default function MemberBenefits() {
     setSelectedReward(reward)
   }
 
-  const handleConfirmRedeem = (reward) => {
-    const updatedPoints = memberPoints - reward.points
+  const handleConfirmRedeem = async (reward) => {
+    const result = await redeemVoucher(reward.id)
+    const latestMember = await getMe()
 
-    const updatedMember = {
-      ...member,
-      points: updatedPoints,
-    }
+    setMember(latestMember)
+    updateCachedMember(latestMember)
 
-    setMember(updatedMember)
+    setRedeemedRewards((previous) => {
+      if (previous.some((item) => item.code === result.code)) {
+        return previous
+      }
 
-    try {
-      localStorage.setItem('birona_member', JSON.stringify(updatedMember))
-    } catch {
-      window.dispatchEvent(new Event('birona_member_updated'))
-    }
-
-    setRedeemedRewards((previous) => [
-      {
-        ...reward,
-        code: `BRN-RWD-${Date.now().toString().slice(-8)}`,
-        redeemedAt: new Date().toLocaleDateString('id-ID'),
-      },
-      ...previous,
-    ])
+      return [
+        {
+          ...reward,
+          code: result.code,
+          redeemedAt: new Date().toLocaleDateString('id-ID'),
+        },
+        ...previous,
+      ]
+    })
   }
 
   return (
@@ -551,7 +618,7 @@ export default function MemberBenefits() {
                 </div>
 
                 <p className="mt-3 text-[10px] text-blue-100/60">
-                  {formatPoints(Math.max(0, nextTier.minimum - memberPoints))} poin lagi menuju {nextTier.name}
+                  {formatPoints(Math.max(0, nextTierPoints - lifetimePoints))} poin lagi menuju {nextTier.name}
                 </p>
               </>
             ) : (
@@ -582,7 +649,7 @@ export default function MemberBenefits() {
           {tiers.map((tier, index) => {
             const isCurrent =
               tier.name.toLowerCase() === currentTier.name.toLowerCase()
-            const isUnlocked = memberPoints >= tier.minimum
+            const isUnlocked = lifetimePoints >= tier.minimum
 
             return (
               <motion.div

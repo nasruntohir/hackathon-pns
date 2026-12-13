@@ -326,7 +326,7 @@ export default function App() {
               Login
             </FadeLink>
             <FadeLink
-              to="/register"
+              to="/member/register"
               className={`rounded-xl bg-[#12305a] px-3.5 py-2.5 text-sm font-semibold text-white transition-colors duration-300 hover:bg-[#1b447c] sm:px-5 ${focusRing}`}
             >
               Register
@@ -370,7 +370,7 @@ export default function App() {
                 <ArrowRight size={17} className="transition-transform duration-300 group-hover:translate-x-1" />
               </FadeLink>
               <FadeLink
-                to="/register"
+                to="/member/register"
                 className={`inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-6 py-4 text-sm font-semibold text-slate-800 transition-colors duration-300 hover:border-[#12305a] ${focusRing}`}
               >
                 Buat akun
@@ -659,7 +659,7 @@ export default function App() {
                   <ArrowRight size={17} className="transition-transform duration-300 group-hover:translate-x-1" />
                 </FadeLink>
                 <FadeLink
-                  to="/register"
+                  to="/member/register"
                   className="inline-flex items-center justify-center rounded-xl border border-white/25 px-6 py-4 text-sm font-semibold text-white transition-colors duration-300 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
                   Buat akun

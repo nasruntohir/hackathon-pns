@@ -12,15 +12,28 @@ import {
   Bell,
   ChevronRight,
   Crown,
+  QrCode,
   Sparkles,
   UtensilsCrossed,
 } from 'lucide-react'
+import {
+  clearSession,
+  getMe,
+  getCachedMember,
+  hasSession,
+  updateCachedMember,
+} from '../pages/service/memberService'
 
 const navigation = [
   {
     label: 'Overview',
     path: '/member/dashboard',
     icon: LayoutDashboard,
+  },
+  {
+    label: 'Scan QR',
+    path: '/member/scan',
+    icon: QrCode,
   },
   {
     label: 'Menu Online',
@@ -54,52 +67,48 @@ const defaultMember = {
 }
 
 function getMemberData() {
-  try {
-    const savedMember = localStorage.getItem('birona_member')
-
-    if (savedMember) {
-      return {
-        ...defaultMember,
-        ...JSON.parse(savedMember),
-      }
-    }
-  } catch (error) {
-    console.error('Gagal membaca data member:', error)
+  return {
+    ...defaultMember,
+    ...(getCachedMember() || {}),
   }
+}
 
-  return defaultMember
+const tierStyles = {
+  Bronze: {
+    color: 'text-[#d8a47d]',
+    background: 'bg-[#d8a47d]/15',
+  },
+  Silver: {
+    color: 'text-[#c6d1df]',
+    background: 'bg-[#c6d1df]/15',
+  },
+  Gold: {
+    color: 'text-[#e6c77f]',
+    background: 'bg-[#d7b56d]/15',
+  },
+  Platinum: {
+    color: 'text-[#c5d3e8]',
+    background: 'bg-[#c5d3e8]/15',
+  },
 }
 
 function getTierByPoints(points) {
-  if (points >= 3000) {
-    return {
-      name: 'Platinum',
-      color: 'text-[#c5d3e8]',
-      background: 'bg-[#c5d3e8]/15',
-    }
+  if (points >= 3000) return { name: 'Platinum', ...tierStyles.Platinum }
+  if (points >= 2500) return { name: 'Gold', ...tierStyles.Gold }
+  if (points >= 1000) return { name: 'Silver', ...tierStyles.Silver }
+  return { name: 'Bronze', ...tierStyles.Bronze }
+}
+
+function getTierByName(name) {
+  const normalized = String(name || '')
+    .replace(/\s*member$/i, '')
+    .trim()
+
+  if (tierStyles[normalized]) {
+    return { name: normalized, ...tierStyles[normalized] }
   }
 
-  if (points >= 2500) {
-    return {
-      name: 'Gold',
-      color: 'text-[#e6c77f]',
-      background: 'bg-[#d7b56d]/15',
-    }
-  }
-
-  if (points >= 1000) {
-    return {
-      name: 'Silver',
-      color: 'text-[#c6d1df]',
-      background: 'bg-[#c6d1df]/15',
-    }
-  }
-
-  return {
-    name: 'Bronze',
-    color: 'text-[#d8a47d]',
-    background: 'bg-[#d8a47d]/15',
-  }
+  return getTierByPoints(0)
 }
 
 function getInitials(name = '') {
@@ -130,16 +139,60 @@ export default function MemberLayout({ children }) {
 
   const memberPoints = Math.max(
     0,
-    Number(member.points ?? 2450) || 0
+    Number(member.points_balance ?? member.points ?? 0) || 0
   )
 
-  const currentTier = getTierByPoints(memberPoints)
+  const currentTier = member.tier
+    ? getTierByName(member.tier)
+    : getTierByPoints(memberPoints)
   const memberInitials = getInitials(memberName)
 
   useEffect(() => {
-    setMember(getMemberData())
+    let active = true
+
+    if (!hasSession()) {
+      const redirect = encodeURIComponent(
+        `${location.pathname}${location.search}`
+      )
+      navigate(`/member/login?redirect=${redirect}`, { replace: true })
+      return () => {
+        active = false
+      }
+    }
+
     setSidebarOpen(false)
-  }, [location.pathname])
+
+    getMe()
+      .then((latest) => {
+        if (!active) return
+
+        const mergedMember = {
+          ...defaultMember,
+          ...latest,
+          points: latest.points_balance,
+          profilePhoto:
+            latest.profile_photo_url || getMemberData().profilePhoto || '',
+        }
+
+        setMember(mergedMember)
+        updateCachedMember(mergedMember)
+      })
+      .catch((error) => {
+        if (!active) return
+
+        if (error.response?.status === 401) {
+          clearSession()
+          const redirect = encodeURIComponent(
+            `${location.pathname}${location.search}`
+          )
+          navigate(`/member/login?redirect=${redirect}`, { replace: true })
+        }
+      })
+
+    return () => {
+      active = false
+    }
+  }, [location.pathname, location.search, navigate])
 
   useEffect(() => {
     const syncMember = () => {
@@ -156,7 +209,8 @@ export default function MemberLayout({ children }) {
   }, [])
 
   const handleLogout = () => {
-    navigate('/member/login')
+    clearSession()
+    navigate('/member/login', { replace: true })
   }
 
   return (

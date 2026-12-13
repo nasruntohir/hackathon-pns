@@ -1,7 +1,8 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'motion/react'
+import { getMe, updateCachedMember } from '../service/memberService'
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -11,14 +12,12 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleHelp,
-  Clock3,
   Crown,
   Gift,
   History,
   Medal,
-  ShoppingBag,
+  QrCode,
   Sparkles,
-  Star,
   TicketPercent,
   Wallet,
 } from 'lucide-react'
@@ -97,7 +96,7 @@ const tierConfig = {
   },
   Gold: {
     next: 'Platinum',
-    currentPoints: 2450,
+    currentPoints: 2500,
     targetPoints: 3000,
     color: '#d7b56d',
     description: 'Sedikit lagi menuju pengalaman Platinum.',
@@ -114,6 +113,13 @@ const tierConfig = {
 function formatNumber(value) {
   return new Intl.NumberFormat('id-ID').format(value)
 }
+
+const todayLabel = new Date().toLocaleDateString('id-ID', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
 
 function getMemberData() {
   try {
@@ -150,28 +156,57 @@ function SectionHeading({ eyebrow, title, action, to }) {
 }
 
 export default function MemberDashboard() {
-  const [member] = useState(getMemberData)
+  const [member, setMember] = useState(getMemberData)
 
-  const memberName = member?.name || 'Farras Ghalyandra'
-  const memberTier = member?.tier?.replace(' Member', '') || 'Gold'
-  const memberPoints = Number(member?.points ?? 2450)
+  useEffect(() => {
+    let active = true
+
+    getMe()
+      .then((latest) => {
+        if (!active) return
+
+        setMember(latest)
+        updateCachedMember(latest)
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const memberName = member?.name || 'Member BIRONA'
+  const memberTier =
+    member?.tier?.replace(/\s*member$/i, '') || 'Bronze'
+  const memberPoints = Number(
+    member?.points_balance ?? member?.points ?? 0
+  )
+  const lifetimePoints = Number(
+    member?.lifetime_points ?? memberPoints
+  )
   const tier = tierConfig[memberTier] || tierConfig.Bronze
+  const nextTierPoints =
+    Number(member?.next_tier_min_points) || tier.targetPoints
 
   const progress = useMemo(() => {
+    if (Number.isFinite(Number(member?.tier_progress_percent))) {
+      return Number(member.tier_progress_percent)
+    }
+
     if (tier.targetPoints === tier.currentPoints) return 100
 
     return Math.min(
       100,
       Math.max(
         0,
-        ((memberPoints - tier.currentPoints) /
+        ((lifetimePoints - tier.currentPoints) /
           (tier.targetPoints - tier.currentPoints)) *
           100
       )
     )
-  }, [memberPoints, tier])
+  }, [lifetimePoints, member?.tier_progress_percent, tier])
 
-  const pointsNeeded = Math.max(0, tier.targetPoints - memberPoints)
+  const pointsNeeded = Math.max(0, nextTierPoints - lifetimePoints)
 
   const firstName = memberName.split(' ')[0]
 
@@ -201,9 +236,19 @@ export default function MemberDashboard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <CalendarDays size={15} />
-          Selasa, 2 Desember 2026
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <CalendarDays size={15} />
+            {todayLabel}
+          </div>
+
+          <Link
+            to="/member/scan"
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#102b50] px-4 text-xs font-bold text-white transition hover:bg-[#173d6c]"
+          >
+            <QrCode size={15} />
+            Scan QR Meja
+          </Link>
         </div>
       </motion.section>
 
@@ -358,10 +403,10 @@ export default function MemberDashboard() {
         <div className="mt-8">
           <div className="mb-3 flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-600">
-              {formatNumber(memberPoints)} poin
+              {formatNumber(lifetimePoints)} poin
             </span>
             <span className="text-slate-400">
-              Target {formatNumber(tier.targetPoints)}
+              Target {formatNumber(nextTierPoints)}
             </span>
           </div>
 

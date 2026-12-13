@@ -1,0 +1,83 @@
+const AppError = require("../utils/AppError");
+const { ok } = require("../utils/response");
+const { normalizePhone } = require("../utils/phone");
+const employeeService = require("../services/employee.service");
+
+function requireText(value, label) {
+  const text = String(value || "").trim();
+  if (!text) throw new AppError(`${label} wajib diisi`, 400);
+  return text;
+}
+
+function parsePhone(value) {
+  if (value === undefined) return undefined;
+
+  const phone = normalizePhone(value);
+  if (!phone) return null;
+
+  if (phone.length < 9) {
+    throw new AppError("Nomor WhatsApp tidak valid", 400);
+  }
+
+  return phone;
+}
+
+function parseEmployeePatch(body) {
+  const patch = {};
+
+  if (body.name !== undefined) patch.name = requireText(body.name, "name");
+  if (body.position !== undefined) {
+    patch.position = body.position ? String(body.position).trim() : null;
+  }
+  if (body.phone !== undefined) {
+    patch.phone = parsePhone(body.phone);
+  }
+  if (body.is_active !== undefined) {
+    patch.is_active = Boolean(body.is_active);
+  }
+
+  if (!Object.keys(patch).length) {
+    throw new AppError("Tidak ada data yang diubah", 400);
+  }
+
+  return patch;
+}
+
+async function list(req, res) {
+  const activeOnly = String(req.query.active || "") === "1";
+  const employees = await employeeService.listEmployees({ activeOnly });
+  return ok(res, employees);
+}
+
+async function detail(req, res) {
+  const employee = await employeeService.getEmployeeById(req.params.id);
+  return ok(res, employee);
+}
+
+async function create(req, res) {
+  const employee = await employeeService.createEmployee({
+    name: requireText(req.body.name, "name"),
+    position: req.body.position
+      ? String(req.body.position).trim()
+      : null,
+    phone: parsePhone(req.body.phone) || null,
+  });
+
+  return ok(res, employee, "Karyawan berhasil dibuat", 201);
+}
+
+async function update(req, res) {
+  const employee = await employeeService.updateEmployee(
+    req.params.id,
+    parseEmployeePatch(req.body)
+  );
+
+  return ok(res, employee, "Karyawan berhasil diperbarui");
+}
+
+async function remove(req, res) {
+  const employee = await employeeService.deactivateEmployee(req.params.id);
+  return ok(res, employee, "Karyawan berhasil dinonaktifkan");
+}
+
+module.exports = { list, detail, create, update, remove };

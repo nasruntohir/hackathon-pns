@@ -21,6 +21,7 @@ import MemberLayout from '../../layouts/MemberLayout'
 import MemberLogin from '../../pages/member/MemberLogin'
 import MemberRegister from '../../pages/member/MemberRegister'
 import MemberDashboard from '../../pages/member/MemberDashboard'
+import MemberScan from '../../pages/member/MemberScan'
 import MemberOrders from '../../pages/member/MemberOrders'
 import MemberBenefits from '../../pages/member/MemberBenefits'
 import MemberProfile from '../../pages/member/MemberProfile'
@@ -201,6 +202,7 @@ function MemberRoutes() {
           <Routes location={location}>
             <Route index element={<MemberDashboard />} />
             <Route path="dashboard" element={<MemberDashboard />} />
+            <Route path="scan" element={<MemberScan />} />
             <Route path="orders" element={<MemberOrders />} />
             <Route path="benefits" element={<MemberBenefits />} />
             <Route path="profile" element={<MemberProfile />} />
