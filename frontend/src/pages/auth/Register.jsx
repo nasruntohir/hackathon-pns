@@ -1,12 +1,51 @@
-
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Eye, EyeOff, UserPlus } from 'lucide-react'
+import { AtSign, Lock, User } from 'lucide-react'
+import { register } from './birona-auth'
+import {
+  BackLink,
+  CaptchaRow,
+  ErrorNote,
+  GlassField,
+  SecureNote,
+  SubmitButton,
+} from './AuthParts'
+
+// Gelombang biru besar yang menyapu dari kiri ke bawah (dibuat manual, mirip frame Figma)
+function BigWave() {
+  return (
+    <svg
+      viewBox="0 0 1440 900"
+      preserveAspectRatio="xMidYMax slice"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 -z-10 h-full w-full"
+    >
+      <defs>
+        <linearGradient id="rg1" x1="0" y1="0.2" x2="1" y2="1">
+          <stop offset="0" stopColor="#5f98d1" />
+          <stop offset="0.55" stopColor="#c9dcf0" />
+          <stop offset="1" stopColor="#f1f6fb" />
+        </linearGradient>
+        <linearGradient id="rg2" x1="0" y1="0" x2="1" y2="0.6">
+          <stop offset="0" stopColor="#3f7dbb" />
+          <stop offset="0.6" stopColor="#a9c8e6" />
+          <stop offset="1" stopColor="#dfeaf6" />
+        </linearGradient>
+        <linearGradient id="rg3" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#2a5ba6" />
+          <stop offset="1" stopColor="#4a86c3" />
+        </linearGradient>
+      </defs>
+      <path d="M0 300C230 470 540 640 920 700c190 30 380 60 520 130V900H0z" fill="url(#rg1)" opacity="0.9" />
+      <path d="M0 470C260 560 570 690 910 725c210 22 390 70 530 140V900H0z" fill="url(#rg2)" opacity="0.95" />
+      <path d="M0 600C210 670 470 770 740 805c240 30 470 5 700-95V900H0z" fill="url(#rg3)" />
+      <path d="M980 900C1130 850 1290 775 1440 758V900z" fill="#4a86c3" opacity="0.9" />
+    </svg>
+  )
+}
 
 export default function Register() {
   const navigate = useNavigate()
-
-  const [showPassword, setShowPassword] = useState(false)
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -14,160 +53,130 @@ export default function Register() {
     confirmPassword: '',
     captcha: false,
   })
-
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(e) {
+  const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }))
+
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (loading) return
     setError('')
 
-    if (!form.name.trim() || !form.email.trim() || !form.password || !form.confirmPassword) {
+    const name = form.name.trim()
+    const email = form.email.trim()
+
+    if (!name || !email || !form.password || !form.confirmPassword) {
       setError('Semua kolom wajib diisi.')
       return
     }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('Format email tidak valid.')
       return
     }
-
     if (form.password.length < 8) {
       setError('Password minimal terdiri dari 8 karakter.')
       return
     }
-
     if (form.password !== form.confirmPassword) {
       setError('Konfirmasi password tidak sesuai.')
       return
     }
-
     if (!form.captcha) {
-      setError('Silakan lakukan verifikasi CAPTCHA.')
+      setError('Silakan centang verifikasi "Saya bukan robot".')
       return
     }
 
-    setError('Registrasi belum terhubung ke server Laravel.')
+    setLoading(true)
+    try {
+      await register({ name, email, password: form.password, confirmPassword: form.confirmPassword })
+      navigate('/select-role', { replace: true })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f7f8fc] px-5 py-12">
-      <div className="w-full max-w-lg">
-        <button
-          onClick={() => navigate('/')}
-          className="mb-7 flex items-center gap-2 text-sm text-slate-500 transition hover:text-blue-600"
-        >
-          <ArrowLeft size={17} />
-          Kembali
-        </button>
+    <main className="font-body relative flex min-h-screen flex-col items-center overflow-hidden bg-white px-4 py-6 sm:py-8">
+      <BigWave />
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-xl shadow-slate-900/5 sm:p-9">
-          <div className="mb-8 text-center">
-            <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#163a6b] text-white">
-              <UserPlus size={26} />
-            </div>
+      <form onSubmit={handleSubmit} noValidate className="w-full max-w-[26rem]">
+        <BackLink to="/" className="mb-6 lg:-ml-24" />
 
-            <h1 className="text-2xl font-bold text-slate-900">
-              Buat Akun Baru
-            </h1>
+        <div className="grad-brand fx-panel rounded-[32px] p-5 sm:p-6">
+          <span className="fx-glass flex h-10 w-10 items-center justify-center rounded-lg text-white">
+            <Lock size={18} />
+          </span>
 
-            <p className="mt-2 text-sm text-slate-500">
-              Lengkapi informasi berikut untuk membuat akun.
-            </p>
+          <h1 className="mt-4 text-2xl font-bold text-white">Buat akun baru</h1>
+          <p className="mt-1 text-xs text-white">Lengkapi informasi berikut untuk membuat akun.</p>
+
+          <div className="mt-6 space-y-4">
+            <GlassField
+              label="Nama"
+              icon={User}
+              name="name"
+              autoComplete="name"
+              placeholder="Masukkan nama lengkap"
+              value={form.name}
+              onChange={set('name')}
+            />
+            <GlassField
+              label="Email"
+              icon={AtSign}
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="nama@email.com"
+              value={form.email}
+              onChange={set('email')}
+            />
+            <GlassField
+              label="Password"
+              icon={Lock}
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Minimal 8 karakter"
+              value={form.password}
+              onChange={set('password')}
+            />
+            <GlassField
+              label="Konfirmasi password"
+              icon={Lock}
+              name="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              placeholder="Konfirmasi password"
+              value={form.confirmPassword}
+              onChange={set('confirmPassword')}
+            />
+            <CaptchaRow checked={form.captcha} onChange={set('captcha')} />
+            <ErrorNote>{error}</ErrorNote>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {[
-              { key: 'name', label: 'Nama Lengkap', type: 'text', placeholder: 'Masukkan nama lengkap' },
-              { key: 'email', label: 'Email', type: 'email', placeholder: 'nama@email.com' },
-            ].map((field) => (
-              <div key={field.key}>
-                <label className="mb-2 block text-sm font-semibold text-slate-700">
-                  {field.label}
-                </label>
-
-                <input
-                  type={field.type}
-                  value={form[field.key]}
-                  onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
-                  placeholder={field.placeholder}
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                />
-              </div>
-            ))}
-
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
-                Password
-              </label>
-
-              <div className="relative">
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                  placeholder="Minimal 8 karakter"
-                  className="w-full rounded-xl border border-slate-200 px-4 py-3 pr-12 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-2 block text-sm font-semibold text-slate-700">
-                Konfirmasi Password
-              </label>
-
-              <input
-                type="password"
-                value={form.confirmPassword}
-                onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                placeholder="Masukkan ulang password"
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-              />
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <input
-                type="checkbox"
-                checked={form.captcha}
-                onChange={(e) => setForm({ ...form, captcha: e.target.checked })}
-                className="h-4 w-4 accent-blue-600"
-              />
-
-              <span className="text-sm text-slate-700">
-                Saya bukan robot
-              </span>
-            </label>
-
-            {error && (
-              <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
-                {error}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-[#163a6b] py-3.5 text-sm font-semibold text-white shadow-lg shadow-blue-900/15 transition hover:bg-blue-800 active:scale-[0.98]"
-            >
-              Daftar Sekarang
-            </button>
-          </form>
-
-          <p className="mt-7 text-center text-sm text-slate-500">
-            Sudah memiliki akun?{' '}
-            <Link to="/select-role" className="font-semibold text-blue-700 hover:underline">
-              Login sekarang
-            </Link>
+          <p className="mt-5 text-center text-[10px] text-white/55">
+            Verifikasi diperlukan untuk keamanan akun.
           </p>
         </div>
-      </div>
+
+        <div className="mt-4">
+          <SubmitButton loading={loading}>Daftar sekarang</SubmitButton>
+        </div>
+
+        <p className="mt-5 text-center text-xs text-black">
+          Sudah memiliki akun?{' '}
+          <Link to="/select-role" className="font-bold text-[#0a63c9] hover:underline">
+            Login sekarang
+          </Link>
+        </p>
+
+        <div className="mt-5">
+          <SecureNote>Registrasi aman dengan sistem verifikasi</SecureNote>
+        </div>
+      </form>
     </main>
   )
 }

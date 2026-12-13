@@ -348,6 +348,6 @@ export default function MemberLogin() {
           </p>
         </motion.div>
       </div>
-    </div>
+        </div>
   )
 }

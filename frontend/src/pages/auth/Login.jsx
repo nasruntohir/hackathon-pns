@@ -1,430 +1,205 @@
-
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { motion } from 'motion/react'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AtSign, CircleCheck, Lock, Shield, User } from 'lucide-react'
+import { ROLES, getSession, homePathFor, login, resolveRole } from './birona-auth'
 import {
-  ArrowLeft,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Boxes,
-  ShieldCheck,
-  LockKeyhole,
-  Mail,
-  UserRound,
-  Check,
-} from 'lucide-react'
+  BackLink,
+  CaptchaRow,
+  ErrorNote,
+  GlassField,
+  LogoMark,
+  SecureNote,
+  SubmitButton,
+} from './AuthParts'
+
+const points = [
+  'Pemantauan operasional dalam satu dashboard',
+  'Pengelolaan stok dan kebutuhan bahan',
+  'Sistem kehadiran karyawan yang terintegrasi',
+]
+
+// Gelombang biru muda di pojok kiri bawah panel kiri
+function SideWave() {
+  return (
+    <svg
+      viewBox="0 0 600 170"
+      preserveAspectRatio="xMinYMax slice"
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-0 left-0 h-40 w-full"
+    >
+      <path d="M0 95C110 60 230 100 340 170H0z" fill="#4a86c3" opacity="0.55" />
+      <path d="M0 125C90 105 190 130 270 170H0z" fill="#8fb5f1" opacity="0.5" />
+      <path d="M0 148C60 140 120 150 170 170H0z" fill="#2f68ad" opacity="0.7" />
+    </svg>
+  )
+}
 
 export default function Login() {
-  const { role } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const params = useParams()
+  const [search] = useSearchParams()
 
-  const isManager = role === 'manager'
-  const roleName = isManager ? 'Manager' : 'Karyawan'
-
-  const [identity, setIdentity] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
-  const [captchaChecked, setCaptchaChecked] = useState(false)
+  const [captcha, setCaptcha] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleLogin = (e) => {
+  // Peran bisa datang dari /login/manager, /login?role=manager, atau navigate('/login', { state: { role } })
+  const roleKey = resolveRole(params.role || search.get('role') || location.state?.role)
+  const role = roleKey ? ROLES[roleKey] : null
+
+  useEffect(() => {
+    const session = getSession()
+    if (session) navigate(homePathFor(session.user?.role), { replace: true })
+  }, [navigate])
+
+  if (!role) return <Navigate to="/select-role" replace />
+
+  async function handleSubmit(e) {
     e.preventDefault()
+    if (loading) return
     setError('')
 
-    if (!identity.trim()) {
-      setError('Nama atau email wajib diisi.')
+    if (!identifier.trim() || !password) {
+      setError('Nama/email dan password wajib diisi.')
       return
     }
-
-    if (!password.trim()) {
-      setError('Password wajib diisi.')
-      return
-    }
-
-    if (!captchaChecked) {
-      setError('Silakan selesaikan verifikasi CAPTCHA terlebih dahulu.')
+    if (!captcha) {
+      setError('Silakan centang verifikasi "Saya bukan robot".')
       return
     }
 
     setLoading(true)
-
-    // DEMO LOGIN - BELUM TERHUBUNG KE LARAVEL
-    setTimeout(() => {
-      localStorage.setItem('demo-role', role)
-
-      navigate(isManager ? '/manager' : '/employee', {
-        replace: true,
-      })
-    }, 500)
+    try {
+      const session = await login({ identifier: identifier.trim(), password, role: roleKey })
+      navigate(homePathFor(session.user.role), { replace: true })
+    } catch (err) {
+      setError(err.message)
+      setLoading(false)
+    }
   }
 
   return (
-    <div className="relative flex min-h-screen overflow-hidden bg-[#f7f9fc]">
+    <main className="font-body grid min-h-screen bg-white lg:grid-cols-2">
+      {/* Panel kiri (desktop) */}
+      <aside className="grad-brand relative hidden flex-col overflow-hidden p-10 text-white lg:flex xl:p-12">
+        <div className="relative z-10 flex items-center gap-2">
+          <LogoMark className="h-9 w-10 text-white" />
+          <span className="text-lg font-bold tracking-tight">BIRONA</span>
+        </div>
 
-      {/* Background Decoration */}
-      <div className="pointer-events-none absolute -left-40 -top-40 h-[500px] w-[500px] rounded-full bg-blue-100/50 blur-[100px]" />
-      <div className="pointer-events-none absolute -bottom-40 -right-40 h-[500px] w-[500px] rounded-full bg-indigo-100/40 blur-[100px]" />
+        <div className="relative z-10 my-auto max-w-lg py-10">
+          <span className="fx-glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium">
+            <Shield size={15} className="text-amber-400" />
+            Sistem Manajemen Operasional
+          </span>
 
-      {/* Left Panel */}
-      <div className="relative hidden w-[48%] flex-col justify-between overflow-hidden bg-[#102747] p-12 text-white lg:flex xl:p-16">
-
-        {/* Background Decoration */}
-        <div className="absolute -right-24 -top-24 h-96 w-96 rounded-full border border-white/5" />
-        <div className="absolute -right-16 -top-16 h-80 w-80 rounded-full border border-white/5" />
-        <div className="absolute -bottom-40 -left-40 h-[500px] w-[500px] rounded-full bg-blue-500/10 blur-3xl" />
-
-        {/* Logo */}
-        <Link
-          to="/"
-          className="relative z-10 flex w-fit items-center gap-3"
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#102747]">
-            <Boxes size={22} strokeWidth={2.2} />
-          </div>
-
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">
-              Operia
-            </h1>
-            <p className="text-[9px] font-medium tracking-[2px] text-blue-200">
-              OPERATION MANAGEMENT
-            </p>
-          </div>
-        </Link>
-
-        {/* Hero Content */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="relative z-10 max-w-lg"
-        >
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5">
-            <ShieldCheck size={14} className="text-blue-300" />
-            <span className="text-xs font-medium text-blue-100">
-              Sistem Manajemen Operasional
-            </span>
-          </div>
-
-          <h2 className="text-4xl font-semibold leading-[1.2] tracking-tight xl:text-5xl">
+          <h2 className="mt-8 text-4xl font-bold leading-tight xl:text-[2.6rem]">
             Operasional lebih teratur.
-            <span className="mt-2 block text-blue-300">
-              Kerja lebih efisien.
-            </span>
+            <span className="block text-[#8fb5f1]">Kerja lebih efisien.</span>
           </h2>
 
-          <p className="mt-6 max-w-md text-sm leading-7 text-slate-300">
-            Kelola kehadiran, persediaan, SOP, dan aktivitas operasional
-            dalam satu platform yang dirancang untuk memudahkan tim Anda.
+          <p className="mt-7 max-w-md text-xs leading-5 text-white/95 sm:text-sm">
+            Kelola kehadiran, persediaan, SOP, dan aktivitas operasional dalam satu platform
+            yang dirancang untuk memudahkan tim anda.
           </p>
 
-          {/* Feature List */}
-          <div className="mt-10 space-y-5">
-            {[
-              'Pemantauan operasional dalam satu dashboard',
-              'Pengelolaan stok dan kebutuhan bahan',
-              'Sistem kehadiran karyawan yang terintegrasi',
-            ].map((item, index) => (
-              <div key={index} className="flex items-center gap-3">
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-400/15 text-blue-300">
-                  <Check size={14} />
-                </div>
-
-                <span className="text-sm text-slate-300">
-                  {item}
-                </span>
-              </div>
+          <ul className="mt-9 space-y-4">
+            {points.map((t) => (
+              <li key={t} className="flex items-center gap-3 text-xs font-medium sm:text-sm">
+                <CircleCheck size={18} className="shrink-0 text-amber-400" />
+                {t}
+              </li>
             ))}
-          </div>
-        </motion.div>
-
-        {/* Footer */}
-        <div className="relative z-10 flex items-center justify-between text-xs text-slate-400">
-          <p>© 2026 Operia Management System</p>
-          <p>Secure Workspace</p>
+          </ul>
         </div>
-      </div>
 
-      {/* Right Panel */}
-      <div className="relative flex min-h-screen flex-1 items-center justify-center px-5 py-10 sm:px-10">
+        <SideWave />
+        <div className="relative z-10 flex items-center justify-between text-[11px] text-white/85">
+          <span>&copy; 2026 BIRONA Management System</span>
+          <span>Secure Workspace</span>
+        </div>
+      </aside>
 
-        <motion.div
-          initial={{ opacity: 0, y: 18, filter: 'blur(3px)' }}
-          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="w-full max-w-[440px]"
-        >
+      {/* Panel kanan */}
+      <section className="flex flex-col px-4 py-6 sm:px-8 lg:px-12 lg:py-8">
+        <div className="flex items-center justify-between">
+          <BackLink to="/select-role" />
+          <span className="flex items-center gap-2 text-[#1c1463] lg:hidden">
+            <LogoMark className="h-7 w-8" />
+            <span className="text-base font-bold">BIRONA</span>
+          </span>
+        </div>
 
-          {/* Mobile Logo */}
-          <div className="mb-10 flex justify-center lg:hidden">
-            <Link to="/" className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#102747] text-white">
-                <Boxes size={22} />
-              </div>
+        <form onSubmit={handleSubmit} noValidate className="mx-auto my-8 w-full max-w-[26rem] lg:my-auto">
+          <div className="grad-brand fx-panel rounded-[32px] p-5 sm:p-6">
+            <span className="fx-glass flex h-10 w-10 items-center justify-center rounded-lg text-white">
+              <Lock size={18} />
+            </span>
 
+            <h1 className="mt-4 text-2xl font-bold text-white">Selamat datang kembali</h1>
+            <p className="mt-1 text-xs text-white">
+              Silakan login ke akun <strong className="font-bold text-[#8fb5f1]">{role.label}</strong>{' '}
+              anda untuk melanjutkan.
+            </p>
+
+            <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-gradient-to-r from-[#1c1463]/70 to-white/10 px-4 py-3 shadow-inner">
               <div>
-                <h1 className="text-xl font-bold text-slate-900">
-                  Operia
-                </h1>
-
-                <p className="text-[9px] font-medium tracking-[2px] text-slate-400">
-                  OPERATION MANAGEMENT
-                </p>
+                <p className="text-[10px] text-white/60">Login sebagai</p>
+                <p className="text-sm font-bold text-white">{role.label}</p>
               </div>
+              <span className="fx-glass rounded-md px-2.5 py-0.5 text-[10px] font-medium text-white">
+                {role.badge}
+              </span>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <GlassField
+                label="Nama atau Email"
+                icon={identifier.includes('@') ? AtSign : User}
+                name="identifier"
+                autoComplete="username"
+                placeholder="Masukkan nama atau Email"
+                value={identifier}
+                onChange={setIdentifier}
+              />
+              <GlassField
+                label="Password"
+                icon={Lock}
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Masukkan password"
+                value={password}
+                onChange={setPassword}
+              />
+              <CaptchaRow checked={captcha} onChange={setCaptcha} />
+              <ErrorNote>{error}</ErrorNote>
+            </div>
+
+            <p className="mt-5 text-center text-[10px] text-white/55">
+              Verifikasi diperlukan untuk keamanan login.
+            </p>
+          </div>
+
+          <div className="mt-4">
+            <SubmitButton loading={loading}>Login ke Dashboard</SubmitButton>
+          </div>
+
+          <p className="mt-5 text-center text-xs text-black">
+            Belum memiliki akun?{' '}
+            <Link to="/register" className="font-bold text-[#0a63c9] hover:underline">
+              Daftar sekarang
             </Link>
+          </p>
+
+          <div className="mt-5">
+            <SecureNote>Login aman dengan sistem verifikasi</SecureNote>
           </div>
-
-          {/* Back Button */}
-          <Link
-            to="/select-role"
-            className="mb-8 inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-slate-900"
-          >
-            <ArrowLeft size={16} />
-            Kembali
-          </Link>
-
-          {/* Heading */}
-          <div className="mb-8">
-            <div
-              className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${
-                isManager
-                  ? 'bg-blue-50 text-blue-600'
-                  : 'bg-emerald-50 text-emerald-600'
-              }`}
-            >
-              <LockKeyhole size={22} />
-            </div>
-
-            <h2 className="text-3xl font-bold tracking-tight text-slate-900">
-              Selamat datang kembali
-            </h2>
-
-            <p className="mt-2 text-sm leading-6 text-slate-500">
-              Silakan login ke akun{' '}
-              <span className="font-semibold text-slate-700">
-                {roleName}
-              </span>{' '}
-              Anda untuk melanjutkan.
-            </p>
-          </div>
-
-          {/* Role Badge */}
-          <div
-            className={`mb-6 flex items-center justify-between rounded-xl border p-4 ${
-              isManager
-                ? 'border-blue-100 bg-blue-50/70'
-                : 'border-emerald-100 bg-emerald-50/70'
-            }`}
-          >
-            <div>
-              <p className="text-xs text-slate-500">
-                Login sebagai
-              </p>
-
-              <p
-                className={`mt-1 text-sm font-semibold ${
-                  isManager
-                    ? 'text-blue-700'
-                    : 'text-emerald-700'
-                }`}
-              >
-                {roleName}
-              </p>
-            </div>
-
-            <div
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                isManager
-                  ? 'bg-blue-100 text-blue-700'
-                  : 'bg-emerald-100 text-emerald-700'
-              }`}
-            >
-              {isManager ? 'Management' : 'Employee'}
-            </div>
-          </div>
-
-          {/* Login Form */}
-          <form onSubmit={handleLogin} className="space-y-5">
-
-            {/* Identity */}
-            <div>
-              <label
-                htmlFor="identity"
-                className="mb-2 block text-sm font-medium text-slate-700"
-              >
-                Nama atau Email
-              </label>
-
-              <div className="relative">
-                <UserRound
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  id="identity"
-                  type="text"
-                  autoComplete="username"
-                  placeholder="Masukkan nama atau email"
-                  value={identity}
-                  onChange={(e) => {
-                    setIdentity(e.target.value)
-                    setError('')
-                  }}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                />
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <label
-                htmlFor="password"
-                className="mb-2 block text-sm font-medium text-slate-700"
-              >
-                Password
-              </label>
-
-              <div className="relative">
-                <LockKeyhole
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  placeholder="Masukkan password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value)
-                    setError('')
-                  }}
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-12 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                >
-                  {showPassword ? (
-                    <EyeOff size={17} />
-                  ) : (
-                    <Eye size={17} />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* CAPTCHA */}
-            <div>
-              <div
-                onClick={() => {
-                  setCaptchaChecked(!captchaChecked)
-                  setError('')
-                }}
-                className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-all duration-200 ${
-                  captchaChecked
-                    ? 'border-blue-200 bg-blue-50/60'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <button
-                  type="button"
-                  aria-label="Verifikasi CAPTCHA"
-                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition ${
-                    captchaChecked
-                      ? 'border-blue-600 bg-blue-600 text-white'
-                      : 'border-slate-300 bg-white'
-                  }`}
-                >
-                  {captchaChecked && <Check size={15} strokeWidth={3} />}
-                </button>
-
-                <span className="flex-1 text-sm text-slate-700">
-                  Saya bukan robot
-                </span>
-
-                <div className="flex flex-col items-center">
-                  <ShieldCheck
-                    size={26}
-                    className="text-slate-400"
-                  />
-                  <span className="text-[9px] text-slate-400">
-                    CAPTCHA
-                  </span>
-                </div>
-              </div>
-
-              <p className="mt-2 text-[11px] text-slate-400">
-                Verifikasi diperlukan untuk keamanan login.
-              </p>
-            </div>
-
-            {/* Error */}
-            {error && (
-              <motion.div
-                initial={{ opacity: 0, y: -5 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600"
-              >
-                {error}
-              </motion.div>
-            )}
-
-            {/* Submit */}
-            <button
-              type="submit"
-              disabled={loading}
-              className={`group flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-70 ${
-                isManager
-                  ? 'bg-blue-600 shadow-blue-600/15 hover:bg-blue-700 hover:shadow-blue-600/20'
-                  : 'bg-emerald-600 shadow-emerald-600/15 hover:bg-emerald-700 hover:shadow-emerald-600/20'
-              }`}
-            >
-              {loading ? (
-                <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Memproses login...
-                </>
-              ) : (
-                <>
-                  Login ke Dashboard
-                  <ArrowRight
-                    size={17}
-                    className="transition-transform duration-200 group-hover:translate-x-1"
-                  />
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Register */}
-          <div className="mt-7 text-center">
-            <p className="text-sm text-slate-500">
-              Belum memiliki akun?{' '}
-              <Link
-                to="/register"
-                className="font-semibold text-blue-600 transition hover:text-blue-700"
-              >
-                Daftar sekarang
-              </Link>
-            </p>
-          </div>
-
-          {/* Security Footer */}
-          <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-400">
-            <ShieldCheck size={15} />
-            <span>Login aman dengan sistem verifikasi</span>
-          </div>
-
-        </motion.div>
-      </div>
-    </div>
+        </form>
+      </section>
+    </main>
   )
 }
