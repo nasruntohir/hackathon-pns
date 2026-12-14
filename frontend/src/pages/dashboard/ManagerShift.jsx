@@ -15,6 +15,9 @@ import {
   TriangleExclamationPoint,
   X,
 } from 'lucide-react'
+import { getToken } from '../auth/birona-auth'
+
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 const STORAGE_KEY = 'birona_shifts'
 const PAGE_SIZE = 5
@@ -132,7 +135,7 @@ const GRID = 'md:grid md:grid-cols-[3rem_1.3fr_1.2fr_1fr_1fr_6rem] md:items-cent
 /* ---------- Halaman ---------- */
 
 export default function ManagerShift() {
-  const [shifts, setShifts] = useState(loadShifts)
+  const [shifts, setShifts] = useState([])
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
@@ -183,7 +186,7 @@ export default function ManagerShift() {
     setError('')
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     const name = form.name.trim()
     const start = normTime(form.start)
@@ -199,20 +202,51 @@ export default function ManagerShift() {
       return setError('Nama shift sudah dipakai.')
     }
 
-    if (editingId) {
-      setShifts((list) =>
-        list.map((s) => (s.id === editingId ? { ...s, name, start, end, days: form.days } : s)),
+    try {
+      const token = getToken()
+      const body = JSON.stringify({
+        name,
+        start_time: start.replace('.', ':'),
+        end_time: end.replace('.', ':'),
+        days: form.days,
+      })
+
+      const response = await fetch(
+        `${API_URL}${editingId ? `/api/shifts/templates/${editingId}` : '/api/shifts/templates'}`,
+        {
+          method: editingId ? 'PATCH' : 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body,
+        },
       )
-    } else {
-      setShifts((list) => [
-        ...list,
-        { id: Date.now(), name, start, end, days: form.days, active: true },
-      ])
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || 'Gagal menyimpan shift.')
+
+      const item = result.data
+      const mapped = {
+        id: item.id,
+        name: item.name,
+        start: String(item.start_time || '').replace(':', '.'),
+        end: String(item.end_time || '').replace(':', '.'),
+        days: item.days || form.days,
+        active: item.is_active !== false,
+      }
+
+      setShifts((list) => editingId
+        ? list.map((shift) => (shift.id === editingId ? mapped : shift))
+        : [mapped, ...list]
+      )
       setQuery('')
       setStatusFilter('all')
-      setPage(Math.ceil((shifts.length + 1) / PAGE_SIZE))
+      if (!editingId) setPage(Math.ceil((shifts.length + 1) / PAGE_SIZE))
+      resetForm()
+    } catch (err) {
+      setError(err.message)
     }
-    resetForm()
   }
 
   function startEdit(shift) {
@@ -222,17 +256,78 @@ export default function ManagerShift() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  function confirmDelete() {
-    setShifts((list) => list.filter((s) => s.id !== toDelete.id))
-    if (editingId === toDelete.id) resetForm()
-    setToDelete(null)
+  async function confirmDelete() {
+    try {
+      const token = getToken()
+      const response = await fetch(`${API_URL}/api/shifts/templates/${toDelete.id}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || 'Gagal menghapus shift.')
+      setShifts((list) => list.filter((s) => s.id !== toDelete.id))
+      if (editingId === toDelete.id) resetForm()
+      setToDelete(null)
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
-  const toggleActive = (id) =>
-    setShifts((list) => list.map((s) => (s.id === id ? { ...s, active: !s.active } : s)))
+  const toggleActive = async (id) => {
+    const shift = shifts.find((item) => item.id === id)
+    if (!shift) return
 
+    try {
+      const token = getToken()
+      const response = await fetch(`${API_URL}/api/shifts/templates/${id}`, {
+        method: 'PATCH',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ is_active: !shift.active }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || 'Gagal mengubah status shift.')
+      setShifts((list) => list.map((s) => (s.id === id ? { ...s, active: !s.active } : s)))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
   const shownFrom = filtered.length ? from + 1 : 0
   const shownTo = from + rows.length
+
+  useEffect(() => {
+    async function loadTemplates() {
+      const token = getToken()
+      if (!API_URL || !token) return
+
+      try {
+        const response = await fetch(`${API_URL}/api/shifts/templates`, {
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        })
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(result.message || 'Gagal memuat shift.')
+
+        setShifts((result.data || []).map((item) => ({
+          id: item.id,
+          name: item.name,
+          start: String(item.start_time || '').replace(':', '.'),
+          end: String(item.end_time || '').replace(':', '.'),
+          days: item.days || { weekday: true, sat: false, sun: false },
+          active: item.is_active !== false,
+        })))
+      } catch (err) {
+        setError(err.message)
+      }
+    }
+
+    loadTemplates()
+  }, [])
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 lg:space-y-8">

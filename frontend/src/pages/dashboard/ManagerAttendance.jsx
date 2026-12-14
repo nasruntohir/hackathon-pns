@@ -50,6 +50,11 @@ export default function ManagerAttendance() {
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [selectedPhoto, setSelectedPhoto] = useState(null)
+  const [absentOpen, setAbsentOpen] = useState(false)
+  const [employees, setEmployees] = useState([])
+  const [absentEmployee, setAbsentEmployee] = useState('')
+  const [absentNotes, setAbsentNotes] = useState('')
+  const [savingAbsent, setSavingAbsent] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -68,6 +73,24 @@ export default function ManagerAttendance() {
     load()
   }, [date])
 
+  useEffect(() => {
+    async function loadEmployees() {
+      const token = getToken()
+      try {
+        const response = await fetch(`${API_URL}/api/employees`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        })
+        const result = await response.json().catch(() => ({}))
+        if (response.ok) {
+          setEmployees((result.data || []).filter((employee) => employee.is_active !== false))
+        }
+      } catch {
+        setEmployees([])
+      }
+    }
+    loadEmployees()
+  }, [])
+
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase()
     return rows.filter((row) =>
@@ -80,6 +103,47 @@ export default function ManagerAttendance() {
   const presentCount = rows.filter((row) => row.status === 'present').length
   const lateCount = rows.filter((row) => row.status === 'late').length
   const leaveCount = rows.filter((row) => row.status === 'leave').length
+  const absentCount = rows.filter((row) => row.status === 'absent').length
+
+  async function submitAbsent() {
+    if (!absentEmployee) {
+      setError('Pilih karyawan terlebih dahulu.')
+      return
+    }
+
+    setSavingAbsent(true)
+    setError('')
+
+    try {
+      const token = getToken()
+      const response = await fetch(`${API_URL}/api/attendance/absent`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          employee_id: absentEmployee,
+          date,
+          notes: absentNotes.trim() || 'Diinput oleh manager',
+        }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Gagal mencatat ketidakhadiran.')
+      }
+
+      setAbsentOpen(false)
+      setAbsentEmployee('')
+      setAbsentNotes('')
+      await load()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingAbsent(false)
+    }
+  }
 
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
@@ -89,15 +153,24 @@ export default function ManagerAttendance() {
           <h1 className="mt-1 text-2xl font-bold text-[#1c1463] sm:text-3xl">Kehadiran Karyawan</h1>
           <p className="mt-1 text-sm text-slate-500">Pantau hasil selfie, lokasi GPS, dan jam masuk karyawan.</p>
         </div>
-        <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-[#1c1463] shadow-sm">
-          <CalendarDays size={17} className="text-[#4a86c3]" />
-          <input
-            type="date"
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-            className="outline-none"
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-[#1c1463] shadow-sm">
+            <CalendarDays size={17} className="text-[#4a86c3]" />
+            <input
+              type="date"
+              value={date}
+              onChange={(event) => setDate(event.target.value)}
+              className="outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setAbsentOpen(true)}
+            className="rounded-xl bg-[#3b32a4] px-4 py-2.5 text-sm font-bold text-white shadow-md"
+          >
+            Input Tidak Hadir
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -106,7 +179,7 @@ export default function ManagerAttendance() {
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-green-100 bg-green-50 p-4">
           <p className="text-xs font-semibold text-green-700">Hadir Tepat Waktu</p>
           <p className="mt-2 text-2xl font-bold text-green-800">{presentCount}</p>
@@ -118,6 +191,10 @@ export default function ManagerAttendance() {
         <div className="rounded-2xl border border-blue-100 bg-blue-50 p-4">
           <p className="text-xs font-semibold text-blue-700">Izin</p>
           <p className="mt-2 text-2xl font-bold text-blue-800">{leaveCount}</p>
+        </div>
+        <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
+          <p className="text-xs font-semibold text-red-700">Tidak Hadir</p>
+          <p className="mt-2 text-2xl font-bold text-red-800">{absentCount}</p>
         </div>
       </div>
 
@@ -164,7 +241,7 @@ export default function ManagerAttendance() {
                     <td className="px-5 py-4">{row.check_in || '-'}</td>
                     <td className="px-5 py-4">{row.check_out || '-'}</td>
                     <td className="px-5 py-4">
-                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${row.status === 'late' ? 'bg-amber-100 text-amber-700' : row.status === 'leave' ? 'bg-blue-100 text-blue-700' : 'bg-green-100 text-green-700'}`}>
+                      <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${row.status === 'late' ? 'bg-amber-100 text-amber-700' : row.status === 'leave' ? 'bg-blue-100 text-blue-700' : row.status === 'absent' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}`}>
                         {statusLabel(row.status)}
                       </span>
                     </td>
@@ -207,6 +284,69 @@ export default function ManagerAttendance() {
             <img src={selectedPhoto} alt="Foto absensi karyawan" className="max-h-[80vh] max-w-full rounded-xl object-contain" />
           </div>
         </div>
+      )}
+
+      {absentOpen && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="fixed inset-0 z-[130] flex items-center justify-center overflow-y-auto bg-black/30 p-4"
+          onMouseDown={(event) => event.target === event.currentTarget && setAbsentOpen(false)}
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-lg">
+            <h2 className="text-lg font-bold text-[#1c1463]">Catat Ketidakhadiran</h2>
+            <p className="mt-1 text-sm text-slate-500">Isi form berikut untuk mencatat ketidakhadiran karyawan.</p>
+
+            {error && (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+                {error}
+              </div>
+            )}
+
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-slate-700">Karyawan</label>
+              <select
+                value={absentEmployee}
+                onChange={(event) => setAbsentEmployee(event.target.value)}
+                className="mt-1 block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm shadow-sm focus:border-[#4128c8] focus:ring-2 focus:ring-[#4128c8]/15"
+              >
+                <option value="">Pilih karyawan...</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-4">
+              <label className="block text-sm font-medium text-slate-700">Catatan</label>
+              <textarea
+                value={absentNotes}
+                onChange={(event) => setAbsentNotes(event.target.value)}
+                placeholder="Opsional, isi jika perlu"
+                className="mt-1 block w-full rounded-xl border border-slate-200 bg-white py-2.5 px-3 text-sm shadow-sm focus:border-[#4128c8] focus:ring-2 focus:ring-[#4128c8]/15"
+                rows={3}
+              />
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                onClick={() => setAbsentOpen(false)}
+                className="inline-flex w-full justify-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-all hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                onClick={submitAbsent}
+                disabled={savingAbsent}
+                className="inline-flex w-full justify-center rounded-xl bg-[#4128c8] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all hover:bg-[#513dcf] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {savingAbsent ? 'Menyimpan...' : 'Simpan Ketidakhadiran'}
+              </button>
+            </div>
+          </div>
+        </motion.div>
       )}
     </motion.div>
   )

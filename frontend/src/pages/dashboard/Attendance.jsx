@@ -40,6 +40,13 @@ export default function Attendance() {
   const [submitError, setSubmitError] = useState('')
   const [attendanceResult, setAttendanceResult] = useState(null)
 
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const [leaveType, setLeaveType] = useState('Izin')
+  const [leaveReason, setLeaveReason] = useState('')
+
+  const [shifts, setShifts] = useState([])
+  const [selectedShift, setSelectedShift] = useState('')
+
   useEffect(() => {
     const interval = setInterval(() => setCurrentTime(new Date()), 1000)
     return () => clearInterval(interval)
@@ -202,6 +209,11 @@ export default function Attendance() {
       return
     }
 
+    if (!selectedShift) {
+      setSubmitError('Pilih shift yang sesuai sebelum melakukan absensi.')
+      return
+    }
+
     if (!photo || !location) {
       setSubmitError('Foto selfie dan lokasi GPS wajib tersedia.')
       return
@@ -231,6 +243,7 @@ export default function Attendance() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
+          shift_id: selectedShift,
           photo_base64: photo,
           location: {
             latitude: location.latitude,
@@ -296,6 +309,49 @@ export default function Attendance() {
     }
   }
 
+  const submitLeave = async () => {
+    if (submitting) return
+    if (!leaveReason.trim()) {
+      setSubmitError('Alasan izin wajib diisi.')
+      return
+    }
+
+    setSubmitError('')
+    setSubmitting(true)
+
+    try {
+      const token = getToken()
+      const response = await fetch(`${API_URL}/api/attendance/leave`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          leave_type: leaveType,
+          reason: leaveReason.trim(),
+        }),
+      })
+
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || result.success === false) {
+        throw new Error(result.message || 'Pengajuan izin gagal disimpan.')
+      }
+
+      setAttendanceResult(result.data || null)
+      setAttendanceSaved(true)
+      setAttendanceMode('leave')
+      setLeaveOpen(false)
+      setLeaveReason('')
+      stopCamera()
+    } catch (error) {
+      setSubmitError(error.message || 'Terjadi kesalahan saat mengajukan izin.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   useEffect(() => {
     async function loadTodayAttendance() {
       const token = getToken()
@@ -312,7 +368,13 @@ export default function Attendance() {
         if (response.ok && result.data) {
           setAttendanceResult(result.data)
           setAttendanceSaved(true)
-          setAttendanceMode(result.data.check_out ? 'done' : 'check-out')
+          setAttendanceMode(
+            result.data.status === 'leave'
+              ? 'leave'
+              : result.data.check_out
+                ? 'done'
+                : 'check-out'
+          )
           setAttendanceCheckedOut(Boolean(result.data.check_out))
         }
       } catch {
@@ -321,6 +383,39 @@ export default function Attendance() {
     }
 
     loadTodayAttendance()
+  }, [])
+
+  useEffect(() => {
+    async function loadShifts() {
+      const token = getToken()
+      if (!API_URL || !token) return
+
+      try {
+        const response = await fetch(`${API_URL}/api/shifts/templates`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+        })
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(result.message || 'Gagal memuat shift.')
+
+        const dayName = new Intl.DateTimeFormat('en-US', {
+          timeZone: 'Asia/Jakarta',
+          weekday: 'short',
+        }).format(new Date()).toLowerCase()
+        const dayKey = dayName === 'sat' ? 'sat' : dayName === 'sun' ? 'sun' : 'weekday'
+
+        const activeShifts = (result.data || []).filter((shift) => {
+          if (shift.is_active === false) return false
+          return !shift.days || shift.days[dayKey] === true
+        })
+
+        setShifts(activeShifts)
+        if (activeShifts.length === 1) setSelectedShift(activeShifts[0].id)
+      } catch (err) {
+        setSubmitError(err.message)
+      }
+    }
+
+    loadShifts()
   }, [])
 
   const formattedDate = currentTime.toLocaleDateString('id-ID', {
@@ -336,7 +431,7 @@ export default function Attendance() {
     second: '2-digit',
   })
 
-  const ready = Boolean(photo && location)
+  const ready = Boolean(selectedShift && photo && location)
 
   return (
     <div className="space-y-6 pb-8">
@@ -663,163 +758,88 @@ export default function Attendance() {
             )}
           </div>
         </motion.section>
+
+        {/* SHIFT SELECTION */}
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#7774a8]">Pilihan Shift</p>
+              <h2 className="mt-1 font-bold text-[#25245f]">Pilih shift untuk absensi masuk</h2>
+            </div>
+            <label className="text-xs font-bold text-[#25245f] sm:min-w-[260px]">
+              Shift Aktif
+              <select
+                value={selectedShift}
+                onChange={(event) => setSelectedShift(event.target.value)}
+                disabled={attendanceSaved}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-[#4128c8] disabled:bg-slate-100"
+              >
+                <option value="">Pilih shift...</option>
+                {shifts.map((shift) => (
+                  <option key={shift.id} value={shift.id}>
+                    {shift.name} · {String(shift.start_time).replace(':', '.')}–{String(shift.end_time).replace(':', '.')}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {shifts.length === 0 && (
+            <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">Belum ada shift aktif untuk hari ini. Hubungi manager.</p>
+          )}
+        </motion.section>
       </div>
 
-      {/* ATTENDANCE SUMMARY */}
-      <motion.section
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.22 }}
-        className="overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-sm"
-      >
+      <motion.section initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-sm">
         <div className="border-b border-slate-100 px-5 py-5 sm:px-6">
           <h2 className="font-bold text-[#25245f]">Persiapan Absensi</h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Periksa kelengkapan data sebelum melanjutkan.
-          </p>
         </div>
-
-        <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6">
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
-            <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-              photo ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'
-            }`}>
-              <ImageIcon size={19} />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-[#25245f]">Foto Bukti</p>
-              <p className="mt-1 text-[11px] text-slate-400">
-                {photo ? 'Foto sudah diambil' : 'Belum ada foto'}
-              </p>
-            </div>
-            <div className="ml-auto">
-              {photo && <CheckCircle2 size={18} className="text-emerald-500" />}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-xl bg-slate-50 p-4">
-            <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-              location ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'
-            }`}>
-              <MapPin size={19} />
-            </div>
-            <div>
-              <p className="text-xs font-bold text-[#25245f]">Koordinat GPS</p>
-              <p className="mt-1 text-[11px] text-slate-400">
-                {location ? 'Lokasi sudah diperoleh' : 'Belum ada lokasi'}
-              </p>
-            </div>
-            <div className="ml-auto">
-              {location && <CheckCircle2 size={18} className="text-emerald-500" />}
-            </div>
-          </div>
-        </div>
-
         <div className="border-t border-slate-100 bg-slate-50/70 p-5 sm:px-6">
           {attendanceSaved ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <div className="flex items-center gap-2 text-sm font-bold text-emerald-700">
-                  <CheckCircle2 size={19} />
-                  {attendanceCheckedOut ? 'Absen pulang berhasil!' : 'Absen masuk berhasil!'}
-                </div>
-                {attendanceResult && (
-                  <div>
-                    <div className="mt-3 grid gap-2 border-t border-emerald-200 pt-3 text-xs text-emerald-800 sm:grid-cols-2 lg:grid-cols-4">
-                      <p>Tanggal: {attendanceResult.work_date || '-'}</p>
-                      <p>Jam masuk: {attendanceResult.check_in || '-'}</p>
-                      <p>Jam pulang: {attendanceResult.check_out || '-'}</p>
-                      <p>Status: {attendanceResult.status === 'late' ? 'Terlambat' : attendanceResult.status === 'leave' ? 'Izin' : 'Hadir'}</p>
-                    </div>
-                    {attendanceResult.scheduled_start && (
-                      <p className="mt-2 text-xs text-emerald-800">
-                        Jam mulai: {attendanceResult.scheduled_start}
-                        {attendanceResult.late_grace_minutes ? ` (toleransi ${attendanceResult.late_grace_minutes} menit)` : ''}
-                      </p>
-                    )}
-                  </div>
-                )}
+                <div className="flex items-center gap-2 text-sm font-bold text-emerald-700"><CheckCircle2 size={19} />{attendanceMode === 'leave' ? 'Pengajuan izin berhasil!' : attendanceCheckedOut ? 'Absen pulang berhasil!' : 'Absen masuk berhasil!'}</div>
               </div>
-
-              {!attendanceCheckedOut && (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  onClick={submitCheckOut}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white shadow-lg shadow-indigo-900/10 transition hover:bg-[#302779] disabled:cursor-not-allowed disabled:bg-slate-300"
-                >
-                  {submitting ? <RefreshCw size={16} className="animate-spin" /> : <Clock3 size={16} />}
-                  {submitting ? 'Memproses Absen Pulang...' : 'Absen Pulang Sekarang'}
-                </button>
-              )}
-
-              {submitError && (
-                <div className="flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3 text-xs text-red-600">
-                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
-                  {submitError}
-                </div>
+              {attendanceMode !== 'leave' && !attendanceCheckedOut && (
+                <button type="button" disabled={submitting} onClick={submitCheckOut} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white"><Clock3 size={16} />Absen Pulang Sekarang</button>
               )}
             </div>
           ) : (
-            <>
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <div>
-                  <div className="flex items-center gap-2">
-                    {ready ? (
-                      <CheckCircle2 size={17} className="text-emerald-500" />
-                    ) : (
-                      <AlertCircle size={17} className="text-amber-500" />
-                    )}
-                    <p className="text-sm font-bold text-[#25245f]">
-                      {ready ? 'Persiapan berhasil' : 'Lengkapi persiapan absensi'}
-                    </p>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {ready
-                      ? 'Foto dan lokasi sudah tersedia. Kirim absensi untuk menyimpan ke Firebase.'
-                      : 'Aktifkan kamera dan deteksi lokasi terlebih dahulu.'}
-                  </p>
-                </div>
-
-                <button
-                  disabled={!ready || submitting}
-                  onClick={submitAttendance}
-                  className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white shadow-lg shadow-indigo-900/10 transition hover:bg-[#302779] disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none"
-                >
-                  {submitting ? (
-                    <>
-                      <RefreshCw size={16} className="animate-spin" />
-                      Menyimpan Absensi...
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck size={16} />
-                      {ready ? 'Kirim Absensi Sekarang' : 'Belum Siap'}
-                    </>
-                  )}
-                </button>
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <p className="text-sm font-bold text-[#25245f]">Pilih shift, ambil foto, dan deteksi lokasi.</p>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <button type="button" disabled={submitting} onClick={() => setLeaveOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 text-xs font-bold text-amber-700"><AlertCircle size={16} />Ajukan Izin</button>
+                <button disabled={!ready || submitting} onClick={submitAttendance} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300"><ShieldCheck size={16} />{ready ? 'Kirim Absensi Sekarang' : 'Belum Siap'}</button>
               </div>
-
-              {submitError && (
-                <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-relaxed text-red-600">
-                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
-                  {submitError}
-                </div>
-              )}
-
-              {ready && (
-                <button
-                  onClick={resetAttendancePreparation}
-                  disabled={submitting}
-                  className="mt-4 text-xs font-semibold text-slate-400 transition hover:text-red-500 disabled:opacity-50"
-                >
-                  Reset persiapan absensi
-                </button>
-              )}
-            </>
+            </div>
           )}
         </div>
       </motion.section>
+
+      {leaveOpen && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-[#100b3d]/55 p-4" onMouseDown={(event) => event.target === event.currentTarget && setLeaveOpen(false)}>
+          <motion.div initial={{ opacity: 0, scale: 0.96, y: 12 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <h2 className="text-xl font-bold text-[#25245f]">Ajukan Izin</h2>
+            <div className="mt-5 space-y-4">
+              <label className="block text-xs font-bold text-[#25245f]">Jenis Izin
+                <select value={leaveType} onChange={(event) => setLeaveType(event.target.value)} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+                  <option>Izin</option><option>Sakit</option><option>Cuti</option><option>Dinas Luar</option>
+                </select>
+              </label>
+              <label className="block text-xs font-bold text-[#25245f]">Alasan
+                <textarea rows={4} value={leaveReason} onChange={(event) => setLeaveReason(event.target.value)} placeholder="Tuliskan alasan izin..." className="mt-1.5 w-full resize-none rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              </label>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setLeaveOpen(false)} className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-bold text-slate-600">Batal</button>
+                <button type="button" disabled={submitting} onClick={submitLeave} className="rounded-xl bg-[#40369d] px-4 py-2.5 text-sm font-bold text-white">{submitting ? 'Mengirim...' : 'Kirim Izin'}</button>
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   )
 }

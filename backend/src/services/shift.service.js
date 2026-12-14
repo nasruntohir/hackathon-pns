@@ -54,7 +54,45 @@ async function getEmployee(employeeId) {
   return snapshot.val();
 }
 
+async function ensureDefaultTemplates() {
+  const snapshot = await db.ref(TEMPLATES_PATH).once("value");
+  if (snapshot.exists()) return;
+
+  const timestamp = nowIso();
+  await db.ref(TEMPLATES_PATH).set({
+    "shift-pagi": {
+      name: "Shift pagi",
+      start_time: "08:00",
+      end_time: "13:00",
+      days: { weekday: true, sat: false, sun: false },
+      is_active: true,
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+    "shift-siang": {
+      name: "Shift siang",
+      start_time: "13:00",
+      end_time: "18:00",
+      days: { weekday: true, sat: false, sun: false },
+      is_active: true,
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+    "shift-malam": {
+      name: "Shift malam",
+      start_time: "18:00",
+      end_time: "23:00",
+      days: { weekday: true, sat: false, sun: false },
+      is_active: true,
+      created_at: timestamp,
+      updated_at: timestamp,
+    },
+  });
+}
+
 async function listTemplates() {
+  await ensureDefaultTemplates();
+
   const snapshot = await db.ref(TEMPLATES_PATH).once("value");
 
   return entriesToArray(snapshot.val())
@@ -62,7 +100,7 @@ async function listTemplates() {
     .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
-async function createTemplate({ name, startTime, endTime }) {
+async function createTemplate({ name, startTime, endTime, days }) {
   const ref = db.ref(TEMPLATES_PATH).push();
   const timestamp = nowIso();
 
@@ -70,6 +108,7 @@ async function createTemplate({ name, startTime, endTime }) {
     name,
     start_time: startTime,
     end_time: endTime,
+    days: days || null,
     is_active: true,
     created_at: timestamp,
     updated_at: timestamp,

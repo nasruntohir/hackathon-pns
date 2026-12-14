@@ -62,6 +62,9 @@ function parseTemplatePatch(body) {
   if (body.is_active !== undefined) {
     patch.is_active = Boolean(body.is_active);
   }
+  if (body.days !== undefined) {
+    patch.days = body.days;
+  }
 
   if (!Object.keys(patch).length) {
     throw new AppError("Tidak ada data yang diubah", 400);
@@ -80,6 +83,7 @@ async function createTemplate(req, res) {
     name: requireText(req.body.name, "name"),
     startTime: parseTime(req.body.start_time, "start_time"),
     endTime: parseTime(req.body.end_time, "end_time"),
+    days: req.body.days || null,
   });
 
   return ok(res, template, "Template shift berhasil dibuat", 201);

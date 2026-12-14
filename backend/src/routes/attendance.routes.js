@@ -34,6 +34,12 @@ router.get(
   asyncHandler(controller.today)
 );
 
+router.post(
+  "/leave",
+  allowRoles("employee"),
+  asyncHandler(controller.submitLeave)
+);
+
 // ==========================================
 // MANAGER
 // ==========================================
@@ -62,6 +68,12 @@ router.delete(
   "/:date/:employeeId",
   allowRoles("manager"),
   asyncHandler(controller.remove)
+);
+
+router.post(
+  "/absent",
+  allowRoles("manager"),
+  asyncHandler(controller.markAbsent)
 );
 
 module.exports = router;

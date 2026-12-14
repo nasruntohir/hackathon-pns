@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import {
   Activity,
@@ -11,49 +13,17 @@ import {
   UserX,
   Users,
 } from 'lucide-react'
-import { getSession } from '../auth/birona-auth'
+import { getSession, getToken } from '../auth/birona-auth'
+import EmployeeDashboardOverview from './EmployeeDashboardOverview'
 
-/* ---------- Data ---------- */
-
-const stats = [
-  { title: 'Total Karyawan', value: '24', note: 'Karyawan terdaftar', icon: Users, featured: true },
-  { title: 'Hadir Hari Ini', value: '18', note: '75% dari total karyawan', icon: UserCheck, trend: '+12%' },
-  { title: 'Tidak Hadir', value: '3', note: 'Belum melakukan absensi', icon: UserX },
-  { title: 'Stok Menipis', value: '5', note: 'Barang perlu diperiksa', icon: Package },
-]
-
-const shifts = [
-  { label: 'Shift Pagi', time: '07.00 – 15.00', total: '8 Karyawan' },
-  { label: 'Shift Siang', time: '12.00 – 20.00', total: '6 Karyawan' },
-  { label: 'Shift Malam', time: '15.00 – 23.00', total: '4 Karyawan' },
-]
-
-const attendance = [
-  { name: 'Andi Pratama', role: 'Barista', time: '07.52', status: 'Hadir' },
-  { name: 'Nadia Putri', role: 'Kasir', time: '07.55', status: 'Hadir' },
-  { name: 'Rizky Ramadhan', role: 'Kitchen', time: '08.02', status: 'Hadir' },
-  { name: 'Dinda Maharani', role: 'Barista', time: '08.15', status: 'Terlambat' },
-  { name: 'Bima Saputra', role: 'Kitchen', time: '-', status: 'Belum hadir' },
-]
+/* ---------- Warna status ---------- */
 
 const statusTone = {
   Hadir: 'bg-[#c4f7b5] text-[#0b5a0b]',
   Terlambat: 'bg-[#fdf3b3] text-[#8a5a00]',
+  Izin: 'bg-[#dbeafe] text-[#1d4ed8]',
   'Belum hadir': 'bg-[#ffc1ba] text-[#a31b12]',
 }
-
-const stock = [
-  { name: 'Susu UHT', current: 8, minimum: 10, unit: 'liter' },
-  { name: 'Biji Kopi', current: 12, minimum: 5, unit: 'kg' },
-  { name: 'Gula Aren', current: 3, minimum: 5, unit: 'kg' },
-  { name: 'Cup 16 oz', current: 45, minimum: 50, unit: 'pcs' },
-]
-
-const activities = [
-  { title: 'Absensi karyawan', description: 'Nadia Putri telah melakukan absensi masuk.', time: '07.55 WIB', dot: 'bg-[#4128c8]' },
-  { title: 'Permintaan stok', description: 'Stok susu mulai mendekati batas minimum.', time: '08.10 WIB', dot: 'bg-amber-400' },
-  { title: 'Pembaruan SOP', description: 'SOP kebersihan area kerja diperbarui.', time: '09.00 WIB', dot: 'bg-green-500' },
-]
 
 /* ---------- Gaya bersama (sama dengan halaman Atur Shift) ---------- */
 
@@ -153,6 +123,68 @@ export default function DashboardOverview({ role = 'manager' }) {
   const isManager = role === 'manager'
   const user = getSession()?.user
   const firstName = (user?.name || (isManager ? 'Manager' : 'Karyawan')).split(' ')[0]
+  const navigate = useNavigate()
+
+  const [summary, setSummary] = useState(null)
+
+  useEffect(() => {
+    if (!user) {
+      navigate('/select-role', { replace: true })
+      return
+    }
+
+    if (!isManager) {
+      return
+    }
+
+    const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+    const token = getToken()
+
+    if (!API_URL || !token) return
+
+    async function loadSummary() {
+      try {
+        const response = await fetch(`${API_URL}/api/dashboard/summary`, {
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        })
+        const result = await response.json().catch(() => ({}))
+        if (response.ok && result.success !== false) {
+          setSummary(result.data)
+        }
+      } catch {
+        setSummary(null)
+      }
+    }
+
+    loadSummary()
+  }, [user, navigate, isManager])
+
+  const dashboardStats = summary?.stats
+  const dynamicStats = dashboardStats
+    ? [
+        { title: 'Total Karyawan', value: String(dashboardStats.totalEmployees), note: 'Karyawan terdaftar', icon: Users, featured: true },
+        { title: 'Hadir Hari Ini', value: String(dashboardStats.presentToday), note: `${dashboardStats.presentPercentage}% dari total karyawan`, icon: UserCheck },
+        { title: 'Tidak Hadir', value: String(dashboardStats.absentToday), note: 'Belum melakukan absensi', icon: UserX },
+        { title: 'Stok Menipis', value: String(dashboardStats.lowStock), note: 'Barang perlu diperiksa', icon: Package },
+      ]
+    : [
+        { title: 'Total Karyawan', value: '0', note: 'Karyawan terdaftar', icon: Users, featured: true },
+        { title: 'Hadir Hari Ini', value: '0', note: '0% dari total karyawan', icon: UserCheck },
+        { title: 'Tidak Hadir', value: '0', note: 'Belum melakukan absensi', icon: UserX },
+        { title: 'Stok Menipis', value: '0', note: 'Barang perlu diperiksa', icon: Package },
+      ]
+
+  const dynamicShifts = summary?.shifts || []
+  const dynamicAttendance = summary?.attendance || []
+  const dynamicStock = summary?.stock || []
+  const dynamicActivities = summary?.activities || []
+
+  if (!isManager) {
+    return <EmployeeDashboardOverview />
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 lg:space-y-8">
@@ -176,7 +208,7 @@ export default function DashboardOverview({ role = 'manager' }) {
 
       {/* Statistik */}
       <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-4">
-        {stats.map((item, i) => (
+        {dynamicStats.map((item, i) => (
           <Rise key={item.title} delay={i * 0.06}>
             <StatCard item={item} />
           </Rise>
@@ -189,7 +221,7 @@ export default function DashboardOverview({ role = 'manager' }) {
           <section className={`${card} h-full`}>
             <CardHeader icon={Clock} title="Shift Hari Ini" subtitle="Ringkasan jadwal kerja" />
             <div className="mt-5 grid gap-3 sm:grid-cols-3 sm:gap-4">
-              {shifts.map((s) => (
+              {dynamicShifts.map((s) => (
                 <div key={s.label} className={`${panel} p-4`}>
                   <p className="text-xs font-bold text-[#1f5fc2]">{s.label}</p>
                   <p className="mt-3 text-lg font-extrabold text-[#1c1463]">{s.time}</p>
@@ -218,11 +250,15 @@ export default function DashboardOverview({ role = 'manager' }) {
             <dl className="mt-4 text-sm">
               <div className="flex items-center justify-between border-b border-slate-100 py-3">
                 <dt className="text-slate-500">Karyawan hadir</dt>
-                <dd className="font-bold text-[#1c1463]">18 / 24</dd>
+                <dd className="font-bold text-[#1c1463]">
+                  {summary?.stats ? `${summary.stats.presentToday} / ${summary.stats.totalEmployees}` : '0 / 0'}
+                </dd>
               </div>
               <div className="flex items-center justify-between pt-3">
                 <dt className="text-slate-500">Aktivitas</dt>
-                <dd className="font-bold text-green-700">Normal</dd>
+                <dd className="font-bold text-green-700">
+                  {summary ? (summary.stats.lowStock > 0 ? 'Perlu perhatian' : 'Normal') : 'Memuat'}
+                </dd>
               </div>
             </dl>
           </section>
@@ -240,6 +276,7 @@ export default function DashboardOverview({ role = 'manager' }) {
               action={
                 <button
                   type="button"
+                  onClick={() => navigate('/manager/attendance')}
                   className="shrink-0 rounded-md text-xs font-bold text-[#0a63c9] transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4128c8]"
                 >
                   Lihat semua
@@ -259,7 +296,7 @@ export default function DashboardOverview({ role = 'manager' }) {
               </div>
 
               <div className="space-y-2.5 md:mt-2.5">
-                {attendance.map((p) => (
+                {dynamicAttendance.slice(0, 5).map((p) => (
                   <div
                     key={p.name}
                     role="row"
@@ -297,7 +334,12 @@ export default function DashboardOverview({ role = 'manager' }) {
             <CardHeader icon={TriangleExclamationPoint} title="Stok Menipis" subtitle="Perlu perhatian" />
 
             <ul className="mt-5 space-y-4">
-              {stock.map((s) => {
+              {summary && dynamicStock.length === 0 && (
+                <li className="rounded-xl border border-[#d3e2fc] bg-[#e9f0ff] px-4 py-5 text-sm text-[#1c1463]">
+                  Tidak ada stok yang menipis.
+                </li>
+              )}
+              {dynamicStock.map((s) => {
                 const low = s.current <= s.minimum
                 const pct = Math.min((s.current / Math.max(s.minimum * 2, 1)) * 100, 100)
                 return (
@@ -340,7 +382,12 @@ export default function DashboardOverview({ role = 'manager' }) {
           <CardHeader icon={Activity} title="Aktivitas Terbaru" subtitle="Ringkasan aktivitas sistem" />
 
           <ol className="mt-5 space-y-3">
-            {activities.map((a) => (
+            {summary && dynamicActivities.length === 0 && (
+              <li className={`${panel} p-4 text-sm text-[#1c1463]`}>
+                Belum ada aktivitas terbaru.
+              </li>
+            )}
+            {dynamicActivities.map((a) => (
               <li key={a.title} className={`${panel} flex gap-4 p-4`}>
                 <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${a.dot}`} />
                 <div className="min-w-0 flex-1">

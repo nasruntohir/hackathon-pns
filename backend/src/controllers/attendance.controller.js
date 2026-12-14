@@ -251,6 +251,7 @@ async function checkIn(req, res) {
 
   const row = await attendanceService.checkIn({
     employeeId,
+    shiftId: req.body.shift_id ? String(req.body.shift_id).trim() : null,
     workDate: undefined,
     checkIn: undefined,
     notes: req.body.notes || "Absensi melalui aplikasi BIRONA",
@@ -310,6 +311,36 @@ async function remove(req, res) {
 }
 
 // ==========================================
+// EMPLOYEE: SUBMIT LEAVE
+// ==========================================
+
+async function submitLeave(req, res) {
+  const employeeId = getAuthenticatedEmployeeId(req);
+  const row = await attendanceService.submitLeave({
+    employeeId,
+    workDate: req.body.date ? parseDate(req.body.date, "date") : undefined,
+    reason: req.body.reason ? String(req.body.reason).trim() : null,
+    checkIn: req.body.check_in ? parseTime(req.body.check_in, "check_in") : undefined,
+    leaveType: req.body.leave_type ? String(req.body.leave_type).trim() : "Izin",
+  });
+  return ok(res, row, "Izin berhasil diajukan", 201);
+}
+
+// ==========================================
+// MANAGER: MARK ABSENT
+// ==========================================
+
+async function markAbsent(req, res) {
+  const employeeId = requireText(req.body.employee_id, "employee_id");
+  const row = await attendanceService.markAbsent({
+    employeeId,
+    workDate: req.body.date ? parseDate(req.body.date, "date") : undefined,
+    notes: req.body.notes ? String(req.body.notes).trim() : null,
+  });
+  return ok(res, row, "Ketidakhadiran berhasil dicatat", 201);
+}
+
+// ==========================================
 // EXPORT
 // ==========================================
 
@@ -321,4 +352,6 @@ module.exports = {
   update,
   remove,
   today,
+  submitLeave,
+  markAbsent,
 };

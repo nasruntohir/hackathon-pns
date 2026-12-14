@@ -21,6 +21,7 @@ const attendanceRoutes = require("./routes/attendance.routes");
 const menuRoutes = require("./routes/menu.routes");
 const orderRoutes = require("./routes/order.routes");
 const sopRoutes = require("./routes/sop.routes");
+const dashboardRoutes = require("./routes/dashboard.routes");
 
 const { fail } = require("./utils/response");
 
@@ -137,6 +138,7 @@ app.use("/api/attendance", attendanceRoutes);
 app.use("/api/menus", menuRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/sop", sopRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 // ==========================================
 // 404 - NOT FOUND

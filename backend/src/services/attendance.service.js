@@ -7,6 +7,7 @@ const AppError = require("../utils/AppError");
 const ATTENDANCE_PATH = "attendance";
 const EMPLOYEES_PATH = "employees";
 const SCHEDULES_PATH = "shiftSchedules";
+const TEMPLATES_PATH = "shiftTemplates";
 const PHOTO_FOLDER = "attendance-selfies";
 
 function nowIso() {
@@ -17,6 +18,17 @@ function todayWIB() {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Jakarta",
   }).format(new Date());
+}
+
+function todayDayKey() {
+  const day = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    weekday: "short",
+  }).format(new Date()).toLowerCase();
+
+  if (day === "sat") return "sat";
+  if (day === "sun") return "sun";
+  return "weekday";
 }
 
 function timeWIB() {
@@ -229,6 +241,7 @@ async function getAttendance(workDate, employeeId) {
 
 async function checkIn({
   employeeId,
+  shiftId,
   workDate,
   checkIn,
   notes,
@@ -239,6 +252,39 @@ async function checkIn({
 
   const date = workDate || todayWIB();
   const time = checkIn || timeWIB();
+
+  if (!shiftId) {
+    throw new AppError("Pilih shift sebelum melakukan absensi", 400, "SHIFT_REQUIRED");
+  }
+
+  const shiftSnapshot = await db.ref(`${TEMPLATES_PATH}/${shiftId}`).once("value");
+  if (!shiftSnapshot.exists()) {
+    throw new AppError("Shift tidak ditemukan", 404, "SHIFT_NOT_FOUND");
+  }
+
+  const shift = shiftSnapshot.val();
+  if (shift.is_active === false) {
+    throw new AppError("Shift sudah dinonaktifkan manager", 403, "SHIFT_INACTIVE");
+  }
+
+  const dayKey = todayDayKey();
+  if (shift.days && shift.days[dayKey] !== true) {
+    throw new AppError("Shift ini tidak aktif pada hari ini", 403, "SHIFT_NOT_AVAILABLE_TODAY");
+  }
+
+  const shiftStart = timeToMinutes(shift.start_time);
+  const nowMinutes = timeToMinutes(time);
+  if (
+    shiftStart !== null &&
+    nowMinutes !== null &&
+    nowMinutes > shiftStart
+  ) {
+    throw new AppError(
+      `Waktu absensi masuk Shift ${shift.name} telah ditutup pada ${shift.start_time}`,
+      403,
+      "ATTENDANCE_WINDOW_CLOSED"
+    );
+  }
 
   const ref = db.ref(
     `${ATTENDANCE_PATH}/${date}/${employeeId}`
@@ -277,17 +323,10 @@ async function checkIn({
   );
 
   try {
-    const startTime = await getScheduleStartTime(date, employeeId);
-    const graceMinutes = Math.max(
-      0,
-      Number.parseInt(process.env.LATE_GRACE_MINUTES || "10", 10) || 0
-    );
+    const startTime = shift.start_time;
+    const graceMinutes = 0;
     const checkInMinutes = timeToMinutes(time);
     const startMinutes = timeToMinutes(startTime);
-    const isLate =
-      checkInMinutes !== null &&
-      startMinutes !== null &&
-      checkInMinutes > startMinutes + graceMinutes;
 
     const timestamp = nowIso();
 
@@ -297,7 +336,7 @@ async function checkIn({
       work_date: date,
       check_in: time,
       check_out: null,
-      status: isLate ? "late" : "present",
+      status: "present",
       scheduled_start: startTime,
       late_grace_minutes: graceMinutes,
       notes: notes || null,
@@ -314,6 +353,9 @@ async function checkIn({
         size: uploadedPhoto.photoSize,
         content_type: uploadedPhoto.photoContentType,
       },
+
+      shift_id: shiftId,
+      shift_name: shift.name,
 
       created_at: timestamp,
       updated_at: timestamp,
@@ -522,6 +564,67 @@ async function getTodayAttendance(employeeId) {
   };
 }
 
+// ==========================================
+// SUBMIT LEAVE
+// ==========================================
+
+async function submitLeave({ employeeId, workDate, reason, checkIn, leaveType }) {
+  const employee = await getEmployee(employeeId);
+  const date = workDate || todayWIB();
+  const ref = db.ref(`${ATTENDANCE_PATH}/${date}/${employeeId}`);
+  const snapshot = await ref.once("value");
+
+  if (snapshot.exists() && snapshot.val().status !== "absent") {
+    throw new AppError("Karyawan sudah memiliki status absensi pada tanggal tersebut", 409);
+  }
+
+  const payload = {
+    employee_id: employeeId,
+    employee_name: employee.name || null,
+    work_date: date,
+    check_in: checkIn || null,
+    check_out: null,
+    status: "leave",
+    leave_type: leaveType || "Izin",
+    notes: reason || null,
+    created_at: snapshot.val()?.created_at || nowIso(),
+    updated_at: nowIso(),
+  };
+
+  await ref.set(payload);
+  return payload;
+}
+
+// ==========================================
+// MARK ABSENT
+// ==========================================
+
+async function markAbsent({ employeeId, workDate, notes }) {
+  const employee = await getEmployee(employeeId);
+  const date = workDate || todayWIB();
+  const ref = db.ref(`${ATTENDANCE_PATH}/${date}/${employeeId}`);
+  const snapshot = await ref.once("value");
+
+  if (snapshot.exists()) {
+    throw new AppError("Karyawan sudah memiliki status absensi pada tanggal tersebut", 409);
+  }
+
+  const payload = {
+    employee_id: employeeId,
+    employee_name: employee.name || null,
+    work_date: date,
+    check_in: null,
+    check_out: null,
+    status: "absent",
+    notes: notes || "Diinput oleh manager",
+    created_at: nowIso(),
+    updated_at: nowIso(),
+  };
+
+  await ref.set(payload);
+  return payload;
+}
+
 module.exports = {
   listAttendance,
   getAttendance,
@@ -530,4 +633,6 @@ module.exports = {
   updateAttendance,
   deleteAttendance,
   getTodayAttendance,
+  submitLeave,
+  markAbsent,
 };
