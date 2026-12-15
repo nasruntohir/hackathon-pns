@@ -2,11 +2,15 @@ const router = require("express").Router();
 
 const asyncHandler = require("../utils/asyncHandler");
 const controller = require("../controllers/attendance.controller");
+const deviceController = require("../controllers/device.controller");
 
 const {
   authenticate,
   allowRoles,
 } = require("../middleware/auth.middleware");
+const {
+  attendanceLimiter,
+} = require("../middleware/rateLimit.middleware");
 
 // Semua endpoint absensi wajib memiliki token JWT.
 router.use(authenticate);
@@ -15,17 +19,19 @@ router.use(authenticate);
 // EMPLOYEE
 // ==========================================
 
-// Karyawan hanya boleh melakukan check-in dan check-out
+// Alur absensi baru: mulai sesi -> passkey -> submit.
 router.post(
-  "/check-in",
+  "/start",
   allowRoles("employee"),
-  asyncHandler(controller.checkIn)
+  attendanceLimiter,
+  asyncHandler(controller.start)
 );
 
 router.post(
-  "/check-out",
+  "/submit",
   allowRoles("employee"),
-  asyncHandler(controller.checkOut)
+  attendanceLimiter,
+  asyncHandler(controller.submit)
 );
 
 router.get(
@@ -40,6 +46,41 @@ router.post(
   asyncHandler(controller.submitLeave)
 );
 
+// Endpoint lama dinonaktifkan agar tidak menjadi bypass anti-fraud.
+router.post(
+  "/check-in",
+  allowRoles("employee"),
+  controller.legacyDisabled
+);
+
+router.post(
+  "/check-out",
+  allowRoles("employee"),
+  controller.legacyDisabled
+);
+
+// ==========================================
+// MANAGER: DEVICE APPROVAL
+// ==========================================
+
+router.get(
+  "/devices",
+  allowRoles("manager"),
+  asyncHandler(deviceController.list)
+);
+
+router.post(
+  "/devices/:employeeId/approve",
+  allowRoles("manager"),
+  asyncHandler(deviceController.approve)
+);
+
+router.post(
+  "/devices/:employeeId/revoke",
+  allowRoles("manager"),
+  asyncHandler(deviceController.revoke)
+);
+
 // ==========================================
 // MANAGER
 // ==========================================
@@ -49,6 +90,12 @@ router.get(
   "/",
   allowRoles("manager"),
   asyncHandler(controller.list)
+);
+
+router.post(
+  "/:date/:employeeId/review",
+  allowRoles("manager"),
+  asyncHandler(controller.review)
 );
 
 router.get(

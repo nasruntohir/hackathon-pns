@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
+    "smoke:attendance": "node scripts/smoke-attendance.js",
     "db:migrate": "node scripts/migrate.js",
     "qr:table": "node scripts/create-table-qr.js",
     "seed:shift": "node scripts/seed-shift-firebase.js",
@@ -17,12 +18,16 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@simplewebauthn/server": "^14.2.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
     "firebase": "^13.5.0",
     "firebase-admin": "^14.6.0",
+    "image-size": "^2.3.0",
+    "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.6",
     "qrcode": "^1.5.4"

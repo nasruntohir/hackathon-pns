@@ -4,7 +4,7 @@ const controller = require("../controllers/employee.controller");
 const {
   authenticate,
   allowRoles,
-} = require("../middlewares/auth.middleware");
+} = require("../middleware/auth.middleware");
 
 router.use(authenticate, allowRoles("manager"));
 

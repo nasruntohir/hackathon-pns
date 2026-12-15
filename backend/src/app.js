@@ -12,6 +12,7 @@ const firebaseDb = require("./config/firebase");
 
 const authRoutes = require("./routes/auth.routes");
 const employeeAuthRoutes = require("./routes/employee-auth.routes");
+const deviceRoutes = require("./routes/device.routes");
 
 const memberRoutes = require("./routes/member.routes");
 const chatbotRoutes = require("./routes/chatbot.routes");
@@ -125,6 +126,7 @@ app.get("/api/test-firebase", async (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/auth", employeeAuthRoutes);
+app.use("/api/auth/device", deviceRoutes);
 
 // ==========================================
 // APPLICATION MODULES
@@ -159,12 +161,12 @@ app.use((error, req, res, next) => {
 
   console.error("GLOBAL ERROR:", error);
 
-  return fail(
-    res,
-    error.message || "Terjadi kesalahan server",
-    error.status || 500,
-    error.code || null
-  );
+  return res.status(error.status || 500).json({
+    success: false,
+    message: error.message || "Terjadi kesalahan server",
+    ...(error.code ? { code: error.code } : {}),
+    ...(error.details ? { details: error.details } : {}),
+  });
 });
 
 module.exports = app;

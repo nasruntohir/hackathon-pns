@@ -4,7 +4,7 @@ const controller = require("../controllers/dashboard.controller");
 const {
   authenticate,
   allowRoles,
-} = require("../middlewares/auth.middleware");
+} = require("../middleware/auth.middleware");
 
 router.use(authenticate, allowRoles("manager"));
 router.get("/summary", asyncHandler(controller.summary));

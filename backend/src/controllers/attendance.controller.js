@@ -1,10 +1,12 @@
 const AppError = require("../utils/AppError");
 const { ok } = require("../utils/response");
+const { getClientIp } = require("../utils/geo");
 const attendanceService = require("../services/attendance.service");
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const STATUSES = ["present", "late", "absent", "leave"];
+const ACTIONS = ["check_in", "check_out"];
 
 // ==========================================
 // VALIDATION HELPERS
@@ -60,6 +62,44 @@ function parseStatus(value) {
   }
 
   return status;
+}
+
+function parseAction(value) {
+  const action = String(value || "").trim();
+
+  if (!ACTIONS.includes(action)) {
+    throw new AppError(
+      "action harus check_in atau check_out",
+      400,
+      "INVALID_ATTENDANCE_ACTION"
+    );
+  }
+
+  return action;
+}
+
+function parseWebauthnResponse(value) {
+  if (!value || typeof value !== "object") {
+    throw new AppError(
+      "Respons passkey wajib dikirim",
+      400,
+      "WEBAUTHN_RESPONSE_REQUIRED"
+    );
+  }
+
+  return value;
+}
+
+function parseLiveness(value) {
+  if (!value || typeof value !== "object") {
+    throw new AppError(
+      "Data liveness wajib dikirim",
+      400,
+      "LIVENESS_REQUIRED"
+    );
+  }
+
+  return value;
 }
 
 function optionalDate(value, label) {
@@ -235,7 +275,73 @@ async function today(req, res) {
 }
 
 // ==========================================
-// EMPLOYEE: CHECK IN
+// EMPLOYEE: START SECURE ATTENDANCE
+// ==========================================
+
+async function start(req, res) {
+  const employeeId = getAuthenticatedEmployeeId(req);
+
+  const row = await attendanceService.startAttendance({
+    employeeId,
+    action: parseAction(req.body.action),
+    shiftId: req.body.shift_id
+      ? requireText(req.body.shift_id, "shift_id")
+      : null,
+    ip: getClientIp(req),
+    userAgent: req.headers["user-agent"] || null,
+  });
+
+  return ok(
+    res,
+    row,
+    "Sesi absensi dibuat. Selesaikan verifikasi passkey.",
+    201
+  );
+}
+
+// ==========================================
+// EMPLOYEE: SUBMIT SECURE ATTENDANCE
+// ==========================================
+
+async function submit(req, res) {
+  const employeeId = getAuthenticatedEmployeeId(req);
+
+  const row = await attendanceService.submitAttendance({
+    employeeId,
+    nonce: requireText(req.body.nonce, "nonce"),
+    action: parseAction(req.body.action),
+    shiftId: req.body.shift_id
+      ? requireText(req.body.shift_id, "shift_id")
+      : null,
+    photoBase64: requireText(
+      req.body.photo_base64,
+      "photo_base64"
+    ),
+    location: parseLocation(req.body.location),
+    webauthnResponse: parseWebauthnResponse(
+      req.body.webauthn_response
+    ),
+    liveness: parseLiveness(req.body.liveness),
+    notes:
+      req.body.notes === undefined
+        ? undefined
+        : String(req.body.notes).trim(),
+    ip: getClientIp(req),
+    userAgent: req.headers["user-agent"] || null,
+  });
+
+  return ok(
+    res,
+    row,
+    row.result === "ACCEPTED"
+      ? "Absensi berhasil diverifikasi."
+      : "Absensi tersimpan dan ditandai untuk ditinjau manager.",
+    201
+  );
+}
+
+// ==========================================
+// EMPLOYEE: LEGACY CHECK IN
 // ==========================================
 
 async function checkIn(req, res) {
@@ -341,12 +447,65 @@ async function markAbsent(req, res) {
 }
 
 // ==========================================
+// MANAGER: REVIEW FLAGGED ATTENDANCE
+// ==========================================
+
+async function review(req, res) {
+  const decision = String(req.body.decision || "")
+    .trim()
+    .toLowerCase();
+
+  if (!["accepted", "rejected"].includes(decision)) {
+    throw new AppError(
+      "decision harus accepted atau rejected",
+      400,
+      "INVALID_REVIEW_DECISION"
+    );
+  }
+
+  const audit = await attendanceService.reviewAttendance({
+    workDate: parseDate(req.params.date, "date"),
+    employeeId: requireText(
+      req.params.employeeId,
+      "employee_id"
+    ),
+    nonce: req.body.nonce
+      ? String(req.body.nonce).trim()
+      : null,
+    decision,
+    notes:
+      req.body.notes === undefined
+        ? null
+        : String(req.body.notes).trim(),
+    reviewedBy: req.auth?.sub || "manager",
+  });
+
+  return ok(res, audit, "Tinjauan absensi berhasil disimpan.");
+}
+
+// ==========================================
+// LEGACY ROUTES
+// ==========================================
+
+function legacyDisabled(req, res, next) {
+  return next(
+    new AppError(
+      "Endpoint absensi lama dinonaktifkan. Gunakan alur /api/attendance/start dan /api/attendance/submit.",
+      410,
+      "LEGACY_ATTENDANCE_DISABLED"
+    )
+  );
+}
+
+// ==========================================
 // EXPORT
 // ==========================================
 
 module.exports = {
   list,
   detail,
+  start,
+  submit,
   checkIn,
   checkOut,
   update,
@@ -354,4 +513,6 @@ module.exports = {
   today,
   submitLeave,
   markAbsent,
+  review,
+  legacyDisabled,
 };

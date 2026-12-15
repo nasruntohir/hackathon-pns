@@ -10,13 +10,111 @@ import {
   AlertCircle,
   Clock3,
   ShieldCheck,
+  ShieldAlert,
   LocateFixed,
+  Smartphone,
+  Fingerprint,
+  Loader2,
   X,
-  Image as ImageIcon,
 } from 'lucide-react'
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
 import { getSession, getToken, normalizeRole } from '../auth/birona-auth'
+import {
+  getDeviceStatus,
+  registerDevice,
+  startAttendance,
+  completeAttendance,
+} from '../service/attendanceService'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+
+function requestMotionPermission() {
+  if (
+    typeof DeviceMotionEvent === 'undefined' ||
+    typeof DeviceMotionEvent.requestPermission !== 'function'
+  ) {
+    return Promise.resolve('granted')
+  }
+
+  return DeviceMotionEvent.requestPermission().catch(() => 'denied')
+}
+
+function collectMotionSamples(
+  duration = 1400,
+  motionPermission = 'granted',
+) {
+  return new Promise((resolve) => {
+    const likelyMobile =
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      (Number(navigator.maxTouchPoints || 0) > 1 &&
+        window.matchMedia?.('(pointer: coarse)').matches)
+
+    const supported =
+      likelyMobile &&
+      'DeviceMotionEvent' in window &&
+      motionPermission === 'granted'
+
+    if (!supported) {
+      const permissionDenied = motionPermission === 'denied'
+
+      resolve({
+        motion_supported: permissionDenied,
+        motion_samples: 0,
+        motion_confidence: permissionDenied ? 0.04 : 0.5,
+        ...(permissionDenied ? { permission_denied: true } : {}),
+      })
+      return
+    }
+
+    const samples = []
+    const onMotion = (event) => {
+      const acceleration =
+        event.accelerationIncludingGravity || event.acceleration
+
+      if (
+        acceleration &&
+        Number.isFinite(acceleration.x) &&
+        Number.isFinite(acceleration.y) &&
+        Number.isFinite(acceleration.z)
+      ) {
+        samples.push(
+          Math.hypot(
+            acceleration.x,
+            acceleration.y,
+            acceleration.z,
+          ),
+        )
+      }
+    }
+
+    window.addEventListener('devicemotion', onMotion)
+
+    window.setTimeout(() => {
+      window.removeEventListener('devicemotion', onMotion)
+
+      if (!samples.length) {
+        resolve({
+          motion_supported: true,
+          motion_samples: 0,
+          motion_confidence: 0.04,
+        })
+        return
+      }
+
+      const mean = samples.reduce((sum, value) => sum + value, 0) / samples.length
+      const variance =
+        samples.reduce((sum, value) => sum + (value - mean) ** 2, 0) /
+        samples.length
+      const deviation = Math.sqrt(variance)
+
+      resolve({
+        motion_supported: true,
+        motion_samples: samples.length,
+        motion_confidence: Math.min(1, deviation / 2.5),
+      })
+    }, duration)
+  })
+}
 
 export default function Attendance() {
   const videoRef = useRef(null)
@@ -38,7 +136,16 @@ export default function Attendance() {
   const [attendanceMode, setAttendanceMode] = useState('check-in')
   const [attendanceCheckedOut, setAttendanceCheckedOut] = useState(false)
   const [submitError, setSubmitError] = useState('')
-  const [attendanceResult, setAttendanceResult] = useState(null)
+  const [verificationResult, setVerificationResult] = useState(null)
+
+  const [deviceState, setDeviceState] = useState({
+    status: 'loading',
+    device: null,
+  })
+  const [deviceError, setDeviceError] = useState('')
+  const [deviceLoading, setDeviceLoading] = useState(false)
+  const [livenessInstruction, setLivenessInstruction] = useState('')
+  const [motionProgress, setMotionProgress] = useState('')
 
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [leaveType, setLeaveType] = useState('Izin')
@@ -51,6 +158,78 @@ export default function Attendance() {
     const interval = setInterval(() => setCurrentTime(new Date()), 1000)
     return () => clearInterval(interval)
   }, [])
+
+  const loadDevice = useCallback(async () => {
+    try {
+      setDeviceError('')
+      const data = await getDeviceStatus()
+      setDeviceState({
+        status: data?.status || 'none',
+        device: data?.device || null,
+      })
+    } catch (error) {
+      setDeviceError(error.message)
+      setDeviceState({ status: 'error', device: null })
+    }
+  }, [])
+
+  useEffect(() => {
+    loadDevice()
+  }, [loadDevice])
+
+  useEffect(() => {
+    if (deviceState.status !== 'pending') return undefined
+
+    const interval = setInterval(async () => {
+      try {
+        const data = await getDeviceStatus()
+        if (data?.status && data.status !== 'pending') {
+          setDeviceState({
+            status: data.status,
+            device: data.device || null,
+          })
+          setDeviceError('')
+        }
+      } catch {
+        // Abaikan polling sementara; status bisa dicek manual.
+      }
+    }, 5000)
+
+    return () => clearInterval(interval)
+  }, [deviceState.status])
+
+  const setupDevice = async () => {
+    if (deviceLoading) return
+
+    setDeviceLoading(true)
+    setDeviceError('')
+
+    try {
+      if (!browserSupportsWebAuthn()) {
+        throw new Error(
+          'Browser ini tidak mendukung passkey/WebAuthn. Gunakan Chrome atau Edge terbaru.',
+        )
+      }
+
+      const label = /Mobi|Android/i.test(navigator.userAgent)
+        ? 'HP Karyawan'
+        : 'Laptop/PC Karyawan'
+
+      const data = await registerDevice({ label })
+      setDeviceState({
+        status: data?.status || 'pending',
+        device: data?.device || null,
+      })
+    } catch (error) {
+      setDeviceError(
+        error?.name === 'InvalidStateError'
+          ? 'Perangkat ini sudah pernah terdaftar. Hubungi manager jika perlu mencabut perangkat lama.'
+          : error.message || 'Pendaftaran perangkat gagal.',
+      )
+    } finally {
+      setDeviceLoading(false)
+    }
+  }
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -73,6 +252,7 @@ export default function Attendance() {
     setCameraError('')
     setPhoto(null)
     setSubmitError('')
+    setVerificationResult(null)
 
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -132,10 +312,43 @@ export default function Attendance() {
     context.drawImage(video, 0, 0, canvas.width, canvas.height)
     context.restore()
 
-    const image = canvas.toDataURL('image/jpeg', 0.75)
+    const stamp = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+    }).format(new Date())
+
+    const coordinates = location
+      ? `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)} · ±${Math.round(location.accuracy)}m`
+      : 'GPS belum terdeteksi'
+
+    const barHeight = Math.max(58, Math.round(canvas.height * 0.11))
+    const padding = Math.max(14, Math.round(canvas.width * 0.018))
+    const fontSize = Math.max(13, Math.round(canvas.width * 0.017))
+
+    context.fillStyle = 'rgba(8, 10, 32, 0.78)'
+    context.fillRect(0, canvas.height - barHeight, canvas.width, barHeight)
+
+    context.fillStyle = '#ffffff'
+    context.font = `700 ${fontSize}px sans-serif`
+    context.fillText('BIRONA · ABSENSI', padding, canvas.height - barHeight + fontSize + 8, canvas.width - padding * 2)
+
+    context.fillStyle = 'rgba(255,255,255,0.86)'
+    context.font = `${Math.max(11, fontSize - 2)}px sans-serif`
+    context.fillText(stamp, padding, canvas.height - Math.round(barHeight * 0.32), canvas.width - padding * 2)
+    context.fillText(coordinates, padding, canvas.height - padding, canvas.width - padding * 2)
+
+    context.fillStyle = 'rgba(8, 10, 32, 0.6)'
+    context.fillRect(padding, padding, Math.max(128, canvas.width * 0.2), Math.max(26, fontSize + 12))
+    context.fillStyle = '#ffffff'
+    context.font = `700 ${Math.max(11, fontSize - 3)}px sans-serif`
+    context.fillText('SELFIE ABSENSI BIRONA', padding + 8, padding + Math.max(17, fontSize + 2))
+
+    const image = canvas.toDataURL('image/jpeg', 0.74)
 
     setPhoto(image)
     setSubmitError('')
+    setVerificationResult(null)
     stopCamera()
   }
 
@@ -189,28 +402,23 @@ export default function Attendance() {
     setSubmitError('')
   }
 
-  const resetAttendancePreparation = () => {
-    stopCamera()
-    setPhoto(null)
-    setLocation(null)
-    setLocationError('')
-    setCameraError('')
-    setSubmitError('')
-  }
-
-  // Mengirim selfie dan GPS ke backend BIRONA.
-  const submitAttendance = async () => {
-    if (submitting || attendanceSaved) return
+  const runSecureAttendance = async (action) => {
+    if (submitting) return
 
     setSubmitError('')
 
-    if (!API_URL) {
-      setSubmitError('URL backend belum dikonfigurasi. Periksa frontend/.env.')
+    if (deviceState.status !== 'active') {
+      setSubmitError('Perangkat belum terverifikasi. Selesaikan pendaftaran passkey terlebih dahulu.')
       return
     }
 
-    if (!selectedShift) {
-      setSubmitError('Pilih shift yang sesuai sebelum melakukan absensi.')
+    if (action === 'check_in') {
+      if (attendanceSaved) return
+      if (!selectedShift) {
+        setSubmitError('Pilih shift yang sesuai sebelum melakukan absensi.')
+        return
+      }
+    } else if (attendanceCheckedOut) {
       return
     }
 
@@ -232,82 +440,88 @@ export default function Attendance() {
       return
     }
 
+    const motionPermissionPromise = requestMotionPermission()
+
     setSubmitting(true)
+    setVerificationResult(null)
+    setLivenessInstruction('')
+    setMotionProgress('Membuat sesi absensi anti-fraud...')
 
     try {
-      const response = await fetch(`${API_URL}/api/attendance/check-in`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          shift_id: selectedShift,
-          photo_base64: photo,
-          location: {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            accuracy: location.accuracy,
-          },
-          notes: 'Absensi melalui aplikasi BIRONA',
-        }),
+      const started = await startAttendance({
+        action,
+        shiftId: action === 'check_in' ? selectedShift : undefined,
       })
 
-      const result = await response.json().catch(() => ({}))
+      setLivenessInstruction(started.liveness?.instruction || '')
+      setMotionProgress('Ikuti tantangan liveness selama beberapa detik...')
 
-      if (!response.ok || result.success === false) {
-        throw new Error(result.message || 'Absensi gagal disimpan.')
-      }
+      const motionPermission = await motionPermissionPromise
+      const motion = await collectMotionSamples(1400, motionPermission)
 
-      setAttendanceResult(result.data || null)
-      setAttendanceSaved(true)
-      setAttendanceMode('check-out')
+      setMotionProgress('Verifikasi passkey perangkat...')
+
+      const data = await completeAttendance({
+        nonce: started.nonce,
+        action,
+        shiftId: action === 'check_in' ? selectedShift : undefined,
+        photoBase64: photo,
+        location: {
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
+        },
+        liveness: {
+          challenge_id: started.liveness?.challenge_id,
+          instruction: started.liveness?.instruction,
+          face_present: true,
+          completed_at: new Date().toISOString(),
+          ...motion,
+        },
+        webauthnOptions: started.webauthn,
+        notes:
+          action === 'check_in'
+            ? 'Absensi melalui aplikasi BIRONA'
+            : 'Absen pulang melalui aplikasi BIRONA',
+      })
+
+      setVerificationResult(data)
+      setLivenessInstruction('')
+      setMotionProgress('')
       stopCamera()
+
+      if (action === 'check_in') {
+        setAttendanceSaved(true)
+        setAttendanceMode('check-out')
+        setAttendanceCheckedOut(false)
+        setPhoto(null)
+        setLocation(null)
+      } else {
+        setAttendanceSaved(true)
+        setAttendanceCheckedOut(true)
+        setAttendanceMode('done')
+      }
     } catch (error) {
       console.error('Attendance submission error:', error)
-      setSubmitError(error.message || 'Terjadi kesalahan saat menyimpan absensi.')
+
+      const reasons = Array.isArray(error?.details?.reasons)
+        ? error.details.reasons
+        : []
+
+      setSubmitError(
+        [error.message, ...reasons.filter((item) => item !== error.message)]
+          .filter(Boolean)
+          .join('\n')
+      )
+      setLivenessInstruction('')
+      setMotionProgress('')
     } finally {
       setSubmitting(false)
     }
   }
 
-  const submitCheckOut = async () => {
-    if (submitting || attendanceCheckedOut) return
-
-    setSubmitError('')
-    setSubmitting(true)
-
-    try {
-      const token = getToken()
-      const response = await fetch(`${API_URL}/api/attendance/check-out`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          notes: 'Absen pulang melalui aplikasi BIRONA',
-        }),
-      })
-
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok || result.success === false) {
-        throw new Error(result.message || 'Absen pulang gagal disimpan.')
-      }
-
-      setAttendanceResult(result.data || null)
-      setAttendanceCheckedOut(true)
-      setAttendanceMode('done')
-      setSubmitError('')
-      stopCamera()
-    } catch (error) {
-      setSubmitError(error.message || 'Terjadi kesalahan saat menyimpan absen pulang.')
-    } finally {
-      setSubmitting(false)
-    }
-  }
+  const submitAttendance = () => runSecureAttendance('check_in')
+  const submitCheckOut = () => runSecureAttendance('check_out')
 
   const submitLeave = async () => {
     if (submitting) return
@@ -339,7 +553,6 @@ export default function Attendance() {
         throw new Error(result.message || 'Pengajuan izin gagal disimpan.')
       }
 
-      setAttendanceResult(result.data || null)
       setAttendanceSaved(true)
       setAttendanceMode('leave')
       setLeaveOpen(false)
@@ -366,14 +579,15 @@ export default function Attendance() {
         })
         const result = await response.json().catch(() => ({}))
         if (response.ok && result.data) {
-          setAttendanceResult(result.data)
           setAttendanceSaved(true)
           setAttendanceMode(
             result.data.status === 'leave'
               ? 'leave'
-              : result.data.check_out
-                ? 'done'
-                : 'check-out'
+              : result.data.status === 'absent'
+                ? 'absent'
+                : result.data.check_out
+                  ? 'done'
+                  : 'check-out'
           )
           setAttendanceCheckedOut(Boolean(result.data.check_out))
         }
@@ -431,7 +645,16 @@ export default function Attendance() {
     second: '2-digit',
   })
 
-  const ready = Boolean(selectedShift && photo && location)
+  const deviceActive = deviceState.status === 'active'
+  const canCapture =
+    !attendanceCheckedOut &&
+    attendanceMode !== 'leave' &&
+    attendanceMode !== 'absent' &&
+    attendanceMode !== 'done'
+  const ready = Boolean(
+    deviceActive && selectedShift && photo && location,
+  )
+  const checkoutReady = Boolean(deviceActive && photo && location)
 
   return (
     <div className="space-y-6 pb-8">
@@ -475,9 +698,22 @@ export default function Attendance() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.08 }}
-        className="grid gap-3 sm:grid-cols-3"
+        className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       >
         {[
+          {
+            label: 'Perangkat',
+            ready: deviceActive,
+            text:
+              deviceState.status === 'active'
+                ? 'Passkey aktif'
+                : deviceState.status === 'pending'
+                  ? 'Menunggu manager'
+                  : deviceState.status === 'loading'
+                    ? 'Memeriksa...'
+                    : 'Belum terdaftar',
+            icon: Fingerprint,
+          },
           {
             label: 'Kamera',
             ready: cameraActive || Boolean(photo),
@@ -520,6 +756,101 @@ export default function Attendance() {
             </div>
           )
         })}
+      </motion.section>
+
+      {/* DEVICE / PASSKEY */}
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.1 }}
+        className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+              deviceActive ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-[#4940a6]'
+            }`}>
+              {deviceState.status === 'loading' ? (
+                <Loader2 size={22} className="animate-spin" />
+              ) : deviceActive ? (
+                <Fingerprint size={22} />
+              ) : (
+                <Smartphone size={22} />
+              )}
+            </div>
+            <div>
+              <h2 className="font-bold text-[#25245f]">Perangkat & Passkey</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
+                Satu karyawan hanya boleh memiliki satu perangkat aktif. Pendaftaran passkey harus disetujui manager.
+              </p>
+              {deviceState.device?.label && (
+                <p className="mt-2 text-xs font-semibold text-slate-600">
+                  Perangkat: {deviceState.device.label}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+            {deviceActive ? (
+              <span className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-700">
+                <CheckCircle2 size={15} />
+                Perangkat terverifikasi
+              </span>
+            ) : deviceState.status === 'pending' ? (
+              <>
+                <span className="inline-flex items-center justify-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-xs font-bold text-amber-700">
+                  <Clock3 size={15} />
+                  Menunggu persetujuan manager
+                </span>
+                <button
+                  type="button"
+                  onClick={loadDevice}
+                  className="text-xs font-bold text-[#4940a6] underline-offset-2 hover:underline"
+                >
+                  Cek status perangkat
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={setupDevice}
+                disabled={deviceLoading || deviceState.status === 'loading'}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#40369d] px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-900/10 transition hover:bg-[#302779] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deviceLoading ? (
+                  <Loader2 size={16} className="animate-spin" />
+                ) : (
+                  <Fingerprint size={16} />
+                )}
+                {deviceLoading ? 'Mendaftarkan...' : 'Daftarkan Perangkat Ini'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {(deviceError || deviceState.status === 'error') && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-relaxed text-red-600">
+            <AlertCircle size={16} className="mt-0.5 shrink-0" />
+            <div>
+              <p>{deviceError || 'Status perangkat tidak dapat dimuat.'}</p>
+              <button
+                type="button"
+                onClick={loadDevice}
+                className="mt-2 font-bold underline underline-offset-2"
+              >
+                Muat ulang status
+              </button>
+            </div>
+          </div>
+        )}
+
+        {deviceState.status !== 'active' && (
+          <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-700">
+            <ShieldAlert size={16} className="mt-0.5 shrink-0" />
+            Absensi baru dapat dikirim setelah perangkat aktif dan disetujui manager.
+          </div>
+        )}
       </motion.section>
 
       {/* MAIN CONTENT */}
@@ -615,7 +946,7 @@ export default function Attendance() {
             </AnimatePresence>
 
             <div className="mt-5 flex flex-wrap gap-2">
-              {!cameraActive && !photo && !attendanceSaved && (
+              {!cameraActive && !photo && canCapture && (
                 <button
                   onClick={startCamera}
                   disabled={cameraLoading}
@@ -645,7 +976,7 @@ export default function Attendance() {
                 </>
               )}
 
-              {photo && !attendanceSaved && (
+              {photo && canCapture && (
                 <>
                   <button
                     onClick={startCamera}
@@ -738,7 +1069,7 @@ export default function Attendance() {
               </div>
             )}
 
-            {!attendanceSaved && (
+            {canCapture && (
               <button
                 onClick={getLocation}
                 disabled={locationLoading}
@@ -798,13 +1129,82 @@ export default function Attendance() {
           <h2 className="font-bold text-[#25245f]">Persiapan Absensi</h2>
         </div>
         <div className="border-t border-slate-100 bg-slate-50/70 p-5 sm:px-6">
+          {submitting && (livenessInstruction || motionProgress) && (
+            <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#40369d]">
+                <Loader2 size={16} className="animate-spin" />
+                Verifikasi anti-fraud berjalan
+              </div>
+              {livenessInstruction && (
+                <p className="mt-2 text-sm font-semibold text-[#25245f]">{livenessInstruction}</p>
+              )}
+              {motionProgress && (
+                <p className="mt-1 text-xs text-slate-500">{motionProgress}</p>
+              )}
+            </div>
+          )}
+
+          {submitError && (
+            <div className="mb-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-4 text-xs font-semibold leading-relaxed text-red-700">
+              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+              <span className="whitespace-pre-line">{submitError}</span>
+            </div>
+          )}
+
+          {verificationResult && (
+            <div className={`mb-4 rounded-xl border p-4 ${
+              verificationResult.result === 'ACCEPTED'
+                ? 'border-emerald-200 bg-emerald-50'
+                : 'border-amber-200 bg-amber-50'
+            }`}>
+              <div className={`flex items-center gap-2 text-sm font-bold ${
+                verificationResult.result === 'ACCEPTED'
+                  ? 'text-emerald-700'
+                  : 'text-amber-800'
+              }`}>
+                {verificationResult.result === 'ACCEPTED' ? (
+                  <CheckCircle2 size={19} />
+                ) : (
+                  <ShieldAlert size={19} />
+                )}
+                {verificationResult.result === 'ACCEPTED'
+                  ? 'Absensi terverifikasi'
+                  : 'Absensi ditandai untuk ditinjau manager'}
+              </div>
+              {verificationResult.reasons?.length > 0 && (
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-amber-800">
+                  {verificationResult.reasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           {attendanceSaved ? (
             <div className="space-y-4">
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                <div className="flex items-center gap-2 text-sm font-bold text-emerald-700"><CheckCircle2 size={19} />{attendanceMode === 'leave' ? 'Pengajuan izin berhasil!' : attendanceCheckedOut ? 'Absen pulang berhasil!' : 'Absen masuk berhasil!'}</div>
+                <div className="flex items-center gap-2 text-sm font-bold text-emerald-700">
+                  <CheckCircle2 size={19} />
+                  {attendanceMode === 'leave'
+                    ? 'Pengajuan izin berhasil!'
+                    : attendanceMode === 'absent'
+                      ? 'Absensi hari ini tercatat tidak hadir oleh manager.'
+                      : attendanceCheckedOut
+                        ? 'Absen pulang berhasil!'
+                        : 'Absen masuk berhasil!'}
+                </div>
               </div>
-              {attendanceMode !== 'leave' && !attendanceCheckedOut && (
-                <button type="button" disabled={submitting} onClick={submitCheckOut} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white"><Clock3 size={16} />Absen Pulang Sekarang</button>
+              {attendanceMode === 'check-out' && !attendanceCheckedOut && (
+                <>
+                  <p className="text-xs leading-relaxed text-slate-500">
+                    Untuk absen pulang, ambil selfie baru dan deteksi lokasi terbaru terlebih dahulu.
+                  </p>
+                  <button type="button" disabled={!checkoutReady || submitting} onClick={submitCheckOut} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300">
+                    <Fingerprint size={16} />
+                    {checkoutReady ? 'Absen Pulang dengan Passkey' : 'Ambil Selfie & Lokasi untuk Pulang'}
+                  </button>
+                </>
               )}
             </div>
           ) : (
@@ -812,7 +1212,7 @@ export default function Attendance() {
               <p className="text-sm font-bold text-[#25245f]">Pilih shift, ambil foto, dan deteksi lokasi.</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <button type="button" disabled={submitting} onClick={() => setLeaveOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 text-xs font-bold text-amber-700"><AlertCircle size={16} />Ajukan Izin</button>
-                <button disabled={!ready || submitting} onClick={submitAttendance} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300"><ShieldCheck size={16} />{ready ? 'Kirim Absensi Sekarang' : 'Belum Siap'}</button>
+                <button disabled={!ready || submitting} onClick={submitAttendance} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300"><ShieldCheck size={16} />{ready ? 'Kirim Absensi dengan Passkey' : 'Belum Siap'}</button>
               </div>
             </div>
           )}
