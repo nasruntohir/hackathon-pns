@@ -1,16 +1,17 @@
 # Alur Pengujian Absensi BIRONA
 
-Dokumen ini dipakai untuk pengujian manual bersama tim. Jangan memakai data karyawan asli sebagai akun test.
+Dokumen ini dipakai untuk pengujian manual bersama tim. Jangan memakai data karyawan asli sebagai akun test. Untuk deploy ke Vercel + Render, lihat `docs/deployment.md`; jika sudah hosting, ganti `http://localhost:5174` dengan URL frontend Vercel.
 
 ## Alur Cepat
 
 1. Jalankan backend pada port `5002` dan frontend pada port `5174`, lalu buka `http://localhost:5174`.
-2. Login manager dan buat satu karyawan test yang memiliki email dan password.
-3. Login menggunakan akun karyawan test.
-4. Di lokasi kantor, lakukan absen masuk dengan selfie, GPS, dan instruksi liveness.
-5. Lakukan absen pulang dengan selfie dan lokasi terbaru.
-6. Periksa foto dan status review pada halaman Kehadiran Manager.
-7. Di halaman Absen karyawan, periksa Riwayat & Rekap Absensi dan navigasikan bulan.
+2. Login manager dengan email + password, lalu masukkan 6 digit OTP yang dikirim ke email.
+3. Buat satu karyawan test yang memiliki email dan password.
+4. Logout manager, lalu login memakai akun karyawan test dengan password + OTP email.
+5. Di lokasi kantor, lakukan absen masuk dengan selfie, GPS, dan instruksi liveness.
+6. Lakukan absen pulang dengan selfie dan lokasi terbaru.
+7. Periksa foto dan status review pada halaman Kehadiran Manager.
+8. Di halaman Absen karyawan, periksa Riwayat & Rekap Absensi dan navigasikan bulan.
 
 ## 1. Prasyarat
 
@@ -20,6 +21,9 @@ Dokumen ini dipakai untuk pengujian manual bersama tim. Jangan memakai data kary
 - Frontend berjalan di `http://localhost:5174`.
 - Buka frontend lewat localhost atau HTTPS agar akses kamera dan geolokasi diizinkan browser.
 - Pastikan `backend/.env` berisi `JWT_SECRET`, `MANAGER_EMAIL`, `MANAGER_PASSWORD`, dan konfigurasi Firebase.
+- Login Manager dan Karyawan memakai password lalu OTP 6 digit yang dikirim ke email. Isi `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, dan `SMTP_FROM` di `backend/.env`. Untuk Gmail gunakan app password, bukan password akun biasa.
+- Jika belum ada SMTP untuk uji lokal, set `OTP_DEV_MODE=true` dan `OTP_DEV_SHOW_CODE=true`. Kode OTP akan tampil di log backend dan di layar login. Jangan aktifkan keduanya di production.
+- Opsional: `OTP_SECRET` (fallback ke `JWT_SECRET`), `OTP_TTL_SECONDS=300`, `OTP_RESEND_COOLDOWN_SECONDS=60`, `OTP_MAX_ATTEMPTS=5`, `OTP_MAX_RESENDS=3`.
 - GPS wajib untuk absensi dan selalu dicatat. Secara default geofence kantor tidak dibatasi (`ATTENDANCE_ENFORCE_GEOFENCE=false`) sehingga karyawan bisa absen di mana saja. Jika ingin membatasi radius kantor, set `ATTENDANCE_ENFORCE_GEOFENCE=true` dan isi `OFFICE_LAT`/`OFFICE_LNG` dengan koordinat kantor yang benar.
 - Akurasi GPS rendah (mis. ±159 m) tidak menolak absensi secara default (`ATTENDANCE_ENFORCE_GPS_ACCURACY=false`). Nilai akurasi tetap disimpan di audit. Set `ATTENDANCE_ENFORCE_GPS_ACCURACY=true` jika ingin menolak akurasi di atas `ATTENDANCE_MAX_GPS_ACCURACY_M`.
 - Pastikan `frontend/.env` berisi `VITE_API_URL=http://localhost:5002`.
@@ -34,18 +38,20 @@ Jalankan dari folder `backend`:
 npm run smoke:attendance
 ```
 
-Smoke test membaca Firebase dan tidak membuat akun/absensi baru. Pengujian mencakup health check, login manager, akses data karyawan, penolakan endpoint passkey lama, validasi action absensi, endpoint legacy, riwayat bulanan karyawan (termasuk penyaringan data sensitif), daftar absensi manager, dan review audit yang tidak ditemukan.
+Smoke test tidak membuat akun atau absensi baru. Untuk pengujian login, smoke test berjalan dalam mode OTP dev tanpa SMTP, membuat challenge OTP sementara di Firebase, lalu menghapus/mengonsumsinya kembali. Pengujian mencakup health check, login manager yang meminta OTP, penolakan OTP salah, cooldown kirim ulang, verifikasi OTP, OTP sekali pakai, akses data karyawan, penolakan endpoint passkey lama, validasi action absensi, endpoint legacy, riwayat bulanan karyawan (termasuk penyaringan data sensitif), daftar absensi manager, dan review audit yang tidak ditemukan.
 
-Semua langkah harus menghasilkan `PASS` dan diakhiri `Semua smoke test attendance lolos.` Stack trace `400/404/410` pada output adalah error yang memang diharapkan oleh skenario negatif.
+Semua langkah harus menghasilkan `PASS` dan diakhiri `Semua smoke test attendance lolos.` Stack trace `400/401/404/410/429` pada output adalah error yang memang diharapkan oleh skenario negatif.
 
-## 3. Menyiapkan Akun Karyawan Test
+## 3. Menyiapkan Akun Karyawan Test dan Login OTP
 
-1. Login sebagai manager.
-2. Buka menu Karyawan dan buat karyawan test dengan email serta password internal.
-3. Pastikan status karyawan aktif.
-4. Logout manager, lalu login memakai akun karyawan test.
+1. Login sebagai manager: masukkan email + password, klik **Kirim Kode OTP**.
+2. Buka email `MANAGER_EMAIL`, masukkan 6 digit OTP, lalu klik **Verifikasi & Login**.
+3. Buka menu Karyawan dan buat karyawan test dengan email serta password internal.
+4. Pastikan status karyawan aktif.
+5. Logout manager, lalu login memakai akun karyawan test dengan password + OTP yang dikirim ke email karyawan.
+6. Jika email belum masuk, tunggu cooldown 60 detik lalu klik **Kirim ulang kode**. Kode berlaku 5 menit.
 
-Karyawan tanpa email dan password tidak bisa login.
+Karyawan tanpa email dan password tidak bisa login. Manager dan Karyawan sama-sama wajib melewati OTP email.
 
 ## 4. Uji Absen Masuk
 
@@ -83,6 +89,12 @@ Untuk memunculkan `FLAGGED` pada pengujian, gunakan perangkat mobile dan ikuti i
 
 ## 7. Skenario Negatif yang Wajib Diuji
 
+- Password salah saat login Manager/Karyawan: harus `401`, OTP tidak dikirim.
+- OTP salah: `401 INVALID_OTP` dan sisa percobaan berkurang. Setelah 5 kali salah: `429 OTP_LOCKED`.
+- OTP kedaluwarsa lebih dari 5 menit: `401 OTP_EXPIRED`.
+- Kirim ulang sebelum cooldown 60 detik: `429 OTP_RESEND_COOLDOWN`. Maksimal 3 kali kirim ulang: `429 OTP_RESEND_LIMIT`.
+- OTP sudah dipakai: verifikasi ulang harus `401 OTP_EXPIRED`.
+- Lebih dari 20 permintaan login atau verifikasi OTP per menit dari IP yang sama: `429 RATE_LIMITED`. Kirim ulang OTP dibatasi 10 permintaan per menit.
 - Tanpa JWT atau memakai akun bukan karyawan: endpoint absensi harus ditolak.
 - Nonce didiamkan lebih dari masa berlaku: submit harus gagal dengan `NONCE_EXPIRED`.
 - Nonce dipakai dua kali: submit kedua harus gagal.
@@ -97,6 +109,7 @@ Untuk memunculkan `FLAGGED` pada pengujian, gunakan perangkat mobile dan ikuti i
 
 ## 8. Data Firebase untuk Diperiksa
 
+- `loginChallenges/{challenge_id}`: challenge OTP login (kode disimpan sebagai hash, bukan teks asli; dihapus setelah OTP berhasil dipakai).
 - `attendanceChallenges/{nonce}`
 - `attendanceAudit/{workDate}/{employeeId}/{nonce}`
 - Record absensi: `attendance/{workDate}/{employeeId}`
@@ -105,12 +118,18 @@ Untuk memunculkan `FLAGGED` pada pengujian, gunakan perangkat mobile dan ikuti i
 
 1. Hapus akun karyawan test dari menu Karyawan.
 2. Hapus data absensi test dari halaman manager jika tersedia.
-3. Bila perlu, hapus node challenge/audit test dari Firebase Console.
+3. Bila perlu, hapus node `loginChallenges`, challenge/audit test dari Firebase Console.
 
 Jangan menghapus data karyawan asli.
 
 ## 10. Troubleshooting
 
+- OTP tidak masuk ke email: periksa folder spam, pastikan `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, dan `SMTP_FROM` benar, lalu cek log backend untuk `OTP EMAIL ERROR`.
+- `EMAIL_NOT_CONFIGURED`: SMTP belum lengkap. Isi env SMTP atau set `OTP_DEV_MODE=true` dan `OTP_DEV_SHOW_CODE=true` untuk uji lokal.
+- `OTP_SEND_FAILED`: kredensial SMTP, port, atau koneksi server ke SMTP bermasalah.
+- `OTP_RESEND_COOLDOWN` atau `OTP_RESEND_LIMIT`: tunggu cooldown atau login ulang untuk challenge baru.
+- `OTP_LOCKED` atau `OTP_EXPIRED`: challenge OTP sudah tidak berlaku; login ulang dari awal.
+- Kotak `Mode pengembangan` hanya muncul jika `OTP_DEV_MODE=true` dan `OTP_DEV_SHOW_CODE=true`; jangan aktifkan di production.
 - Kamera tidak bisa dibuka: izinkan akses kamera dan buka halaman lewat localhost/HTTPS.
 - GPS tidak akurat: coba di area terbuka atau gunakan perangkat dengan GPS lebih baik.
 - `ATTENDANCE_WINDOW_CLOSED`: shift sudah melewati waktu mulai; gunakan shift lain atau uji sebelum waktu mulai.

@@ -38,6 +38,8 @@ export function GlassField({
   onChange,
   placeholder,
   autoComplete,
+  inputMode,
+  autoFocus,
   name,
 }) {
   const id = useId()
@@ -63,6 +65,8 @@ export function GlassField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete={autoComplete}
+          inputMode={inputMode}
+          autoFocus={autoFocus}
           className={`fx-input w-full rounded-xl py-3 pl-11 text-sm text-white ${isPassword ? 'pr-12' : 'pr-4'}`}
         />
         {isPassword && (

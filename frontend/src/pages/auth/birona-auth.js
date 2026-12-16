@@ -6,7 +6,6 @@
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 const SESSION_KEY = 'birona_session'
-const USERS_KEY = 'birona_demo_users_v2'
 
 // Normalisasi role backend dan frontend.
 export function normalizeRole(role) {
@@ -95,15 +94,56 @@ async function request(path, { method = 'POST', body } = {}) {
   const result = await response.json().catch(() => ({}))
 
   if (!response.ok || result.success === false) {
-    throw new Error(
+    const error = new Error(
       result.message || 'Terjadi kesalahan. Silakan coba kembali.'
     )
+
+    if (result.code) error.code = result.code
+    if (result.details) error.details = result.details
+
+    throw error
   }
 
   return result
 }
 
-// Login Manager dan Karyawan.
+function otpChallenge(data) {
+  if (!data?.challenge_id) {
+    throw new Error('Respons OTP dari server tidak valid.')
+  }
+
+  return {
+    challengeId: data.challenge_id,
+    emailMasked: data.email_masked || '',
+    expiresIn: Number(data.expires_in) || 300,
+    resendAfter: Number(data.resend_after) || 60,
+    devCode: data.dev_code ? String(data.dev_code) : '',
+  }
+}
+
+function saveSession(data, selectedRole) {
+  if (!data?.token || !data?.user) {
+    throw new Error('Respons login dari server tidak valid.')
+  }
+
+  const session = {
+    token: data.token,
+    user: {
+      ...data.user,
+      role: normalizeRole(data.user.role),
+    },
+  }
+
+  if (selectedRole && session.user.role !== selectedRole) {
+    throw new Error('Peran akun tidak sesuai dengan pilihan login.')
+  }
+
+  write(SESSION_KEY, session)
+
+  return session
+}
+
+// Login tahap 1: validasi email + password, lalu minta OTP dikirim ke email.
 export async function login({ identifier, password, role }) {
   const selectedRole = normalizeRole(role)
   const email = String(identifier || '').trim().toLowerCase()
@@ -136,25 +176,45 @@ export async function login({ identifier, password, role }) {
 
   const data = response.data
 
-  if (!data?.token || !data?.user) {
-    throw new Error('Respons login dari server tidak valid.')
+  if (data?.otp_required) {
+    return {
+      otpRequired: true,
+      ...otpChallenge(data),
+      role: selectedRole,
+    }
   }
 
-  const session = {
-    token: data.token,
-    user: {
-      ...data.user,
-      role: normalizeRole(data.user.role),
+  if (data?.token && data?.user) {
+    const session = saveSession(data, selectedRole)
+    return { otpRequired: false, session }
+  }
+
+  throw new Error('Respons login dari server tidak valid.')
+}
+
+// Login tahap 2: verifikasi kode OTP dan simpan sesi.
+export async function verifyOtp({ challengeId, code, role }) {
+  const response = await request('/api/auth/otp/verify', {
+    method: 'POST',
+    body: {
+      challenge_id: challengeId,
+      code,
     },
-  }
+  })
 
-  if (session.user.role !== selectedRole) {
-    throw new Error('Peran akun tidak sesuai dengan pilihan login.')
-  }
+  return saveSession(response.data, normalizeRole(role))
+}
 
-  write(SESSION_KEY, session)
+// Kirim ulang kode OTP untuk challenge yang sama.
+export async function resendOtp({ challengeId }) {
+  const response = await request('/api/auth/otp/resend', {
+    method: 'POST',
+    body: {
+      challenge_id: challengeId,
+    },
+  })
 
-  return session
+  return otpChallenge(response.data)
 }
 
 // Registrasi akun.

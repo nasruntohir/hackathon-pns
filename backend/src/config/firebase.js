@@ -17,6 +17,39 @@ const serviceAccountPath = path.resolve(
   "../../../firebase-keys/birona-service-account.json"
 );
 
+function loadServiceAccount() {
+  const configured = String(
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON || ""
+  ).trim();
+
+  if (configured) {
+    try {
+      const jsonText = configured.startsWith("{")
+        ? configured
+        : Buffer.from(configured, "base64").toString("utf8").trim();
+      const parsed = JSON.parse(jsonText);
+
+      if (typeof parsed.private_key === "string") {
+        parsed.private_key = parsed.private_key.replace(/\\n/g, "\n");
+      }
+
+      return parsed;
+    } catch (error) {
+      throw new Error(
+        `FIREBASE_SERVICE_ACCOUNT_JSON tidak valid: ${error.message}`
+      );
+    }
+  }
+
+  if (!fs.existsSync(serviceAccountPath)) {
+    throw new Error(
+      "Firebase Service Account JSON tidak ditemukan. Siapkan firebase-keys/birona-service-account.json atau isi FIREBASE_SERVICE_ACCOUNT_JSON."
+    );
+  }
+
+  return require(serviceAccountPath);
+}
+
 if (!process.env.FIREBASE_DATABASE_URL) {
   throw new Error("FIREBASE_DATABASE_URL belum diisi di backend/.env");
 }
@@ -30,11 +63,7 @@ const useStorage =
   !configuredBucket.includes("ISI_DARI") &&
   !configuredBucket.includes("CONFIG");
 
-if (!fs.existsSync(serviceAccountPath)) {
-  throw new Error("Firebase Service Account JSON tidak ditemukan");
-}
-
-const serviceAccount = require(serviceAccountPath);
+const serviceAccount = loadServiceAccount();
 
 const firebaseApp = getApps().length
   ? getApps()[0]

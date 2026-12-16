@@ -35,6 +35,26 @@ const app = express();
 // CONFIGURATION
 // ==========================================
 
+const trustProxyValue = String(
+  process.env.TRUST_PROXY || (process.env.RENDER ? "1" : "")
+).trim();
+
+if (trustProxyValue) {
+  const normalized = trustProxyValue.toLowerCase();
+  let trustProxy = trustProxyValue;
+  const numeric = Number(trustProxyValue);
+
+  if (["true", "yes", "on"].includes(normalized)) {
+    trustProxy = 1;
+  } else if (["false", "no", "off"].includes(normalized)) {
+    trustProxy = false;
+  } else if (Number.isFinite(numeric)) {
+    trustProxy = numeric;
+  }
+
+  app.set("trust proxy", trustProxy);
+}
+
 const allowedOrigins = String(
   process.env.CORS_ORIGIN || "http://localhost:5173"
 )
