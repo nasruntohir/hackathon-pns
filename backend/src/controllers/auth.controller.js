@@ -8,6 +8,11 @@ const {
   findByEmail,
   getMemberPayload,
 } = require("../services/member.service");
+const {
+  beginLoginOtp,
+  resendLoginOtp,
+  verifyLoginOtp,
+} = require("../services/otp.service");
 
 async function register(req, res) {
   const name = String(req.body.name || "").trim();
@@ -58,13 +63,75 @@ async function login(req, res) {
     throw new AppError("Email atau password salah", 401, "INVALID_CREDENTIALS");
   }
 
-  const payload = await getMemberPayload(member.id);
+  const challenge = await beginLoginOtp({
+    role: "member",
+    email: member.email || email,
+    memberId: member.id,
+  });
 
   return ok(
     res,
-    { token: signMemberToken(member.id), member: payload },
-    "Login berhasil"
+    {
+      otp_required: true,
+      ...challenge,
+    },
+    "Kode OTP telah dikirim ke email Member"
   );
 }
 
-module.exports = { register, login };
+async function verifyOtp(req, res) {
+  const challengeId = req.body.challenge_id || req.body.challengeId;
+  const code = req.body.code;
+
+  const verified = await verifyLoginOtp({ challengeId, code });
+
+  if (verified.role !== "member") {
+    throw new AppError("Jenis akun tidak dikenali", 401, "INVALID_ROLE");
+  }
+
+  if (!verified.member_id) {
+    throw new AppError(
+      "Akun member tidak ditemukan. Silakan login ulang.",
+      401,
+      "MEMBER_NOT_AVAILABLE"
+    );
+  }
+
+  const member = await getMemberPayload(verified.member_id);
+
+  if (
+    !member ||
+    String(member.email || "").trim().toLowerCase() !== verified.email
+  ) {
+    throw new AppError(
+      "Akun member tidak ditemukan. Silakan login ulang.",
+      403,
+      "MEMBER_NOT_AVAILABLE"
+    );
+  }
+
+  return ok(
+    res,
+    {
+      token: signMemberToken(member.id),
+      member,
+    },
+    "Login Member berhasil"
+  );
+}
+
+async function resendOtp(req, res) {
+  const challengeId = req.body.challenge_id || req.body.challengeId;
+  const challenge = await resendLoginOtp({ challengeId });
+
+  return ok(
+    res,
+    {
+      otp_required: true,
+      ...challenge,
+    },
+    "Kode OTP baru telah dikirim ke email"
+  );
+}
+
+module.exports = { register, login, verifyOtp, resendOtp };

@@ -4,9 +4,11 @@ const AppError = require("../utils/AppError");
 const { sendLoginOtpEmail } = require("./email.service");
 
 const CHALLENGES_PATH = "loginChallenges";
+const ROLES = {
+  member: true,
+};
 const ROLE_LABELS = {
-  manager: "Manager",
-  employee: "Karyawan",
+  member: "Member",
 };
 
 function envFlag(value) {
@@ -136,7 +138,7 @@ async function transactionFromSnapshot(ref, snapshotValue, updateFn) {
   return { committed: true };
 }
 
-async function beginLoginOtp({ role, email, employeeId = null }) {
+async function beginLoginOtp({ role, email, memberId = null }) {
   if (!ROLES[role]) {
     throw new AppError("Jenis akun tidak dikenali", 400, "INVALID_ROLE");
   }
@@ -160,7 +162,7 @@ async function beginLoginOtp({ role, email, employeeId = null }) {
   await ref.set({
     role,
     email: normalizedEmail,
-    employee_id: employeeId ? String(employeeId) : null,
+    member_id: memberId ? String(memberId) : null,
     otp_hash: hashCode(challengeId, code),
     attempts: 0,
     resend_count: 0,
@@ -195,11 +197,6 @@ async function beginLoginOtp({ role, email, employeeId = null }) {
   }
 }
 
-const ROLES = {
-  manager: true,
-  employee: true,
-};
-
 async function resendLoginOtp({ challengeId: rawChallengeId }) {
   const challengeId = normalizeChallengeId(rawChallengeId);
   const ref = db.ref(`${CHALLENGES_PATH}/${challengeId}`);
@@ -211,7 +208,8 @@ async function resendLoginOtp({ challengeId: rawChallengeId }) {
   const snapshot = await ref.once("value");
   const existing = snapshot.val();
 
-  if (!existing) {
+  if (!existing || !ROLES[existing.role]) {
+    if (existing) await ref.remove().catch(() => {});
     throw new AppError(
       "Sesi OTP sudah berakhir. Silakan login ulang.",
       401,
@@ -338,7 +336,8 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
   const snapshot = await ref.once("value");
   const challenge = snapshot.val();
 
-  if (!challenge) {
+  if (!challenge || !ROLES[challenge.role]) {
+    if (challenge) await ref.remove().catch(() => {});
     throw new AppError(
       "Sesi OTP sudah berakhir. Silakan login ulang.",
       401,
@@ -429,7 +428,7 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
   return {
     role: challenge.role,
     email: challenge.email,
-    employee_id: challenge.employee_id || null,
+    member_id: challenge.member_id || null,
   };
 }
 

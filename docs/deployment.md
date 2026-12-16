@@ -5,7 +5,7 @@ Arsitektur hosting:
 - Frontend React/Vite: Vercel
 - Backend Express: Render Web Service (folder `backend`)
 - Database: Firebase Realtime Database
-- Email OTP: SMTP dari backend
+- Email OTP: SMTP dari backend (hanya untuk login Customer/Member; Manager & Karyawan tanpa OTP)
 
 Contoh URL akhir:
 
@@ -118,9 +118,10 @@ https://birona.vercel.app,https://www.domainanda.com
 ## 5. Checklist Production
 
 - `https://birona-backend.onrender.com/api/health` mengembalikan status 200.
-- Login manager di URL Vercel meminta OTP dan email OTP masuk.
-- OTP salah ditolak, OTP benar berhasil login.
-- Login karyawan test juga meminta OTP.
+- Login manager di URL Vercel langsung berhasil dengan email + password (tanpa OTP).
+- Login karyawan test juga langsung berhasil tanpa OTP.
+- Login member/customer di halaman `/member/login` meminta OTP dan email OTP masuk.
+- OTP member salah ditolak, OTP member benar berhasil login.
 - Absensi masuk/pulang berhasil dan foto tampil di halaman manager.
 - Env Render: `OTP_DEV_MODE=false` dan `OTP_DEV_SHOW_CODE=false`.
 - Env Render `TRUST_PROXY=1` agar rate limit membaca IP user, bukan IP proxy Render.
@@ -135,7 +136,7 @@ https://birona.vercel.app,https://www.domainanda.com
 - Frontend masih memanggil localhost: `VITE_API_URL` salah atau belum redeploy setelah env diubah.
 - Backend gagal start: cek log Render; biasanya `FIREBASE_DATABASE_URL` kosong atau `FIREBASE_SERVICE_ACCOUNT_JSON` bukan base64/JSON service account yang valid.
 - Semua user kena rate limit yang sama di Render: pastikan `TRUST_PROXY=1`.
-- OTP tidak masuk di Render free: tunggu cold start selesai, cek folder spam, lalu kirim ulang setelah cooldown 60 detik.
+- OTP login Member tidak masuk di Render free: tunggu cold start selesai, cek folder spam, lalu kirim ulang setelah cooldown 60 detik.
 
 ## 7. Domain Sendiri Nanti
 

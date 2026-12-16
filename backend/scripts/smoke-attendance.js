@@ -1,6 +1,9 @@
+const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const app = require("../src/app");
 const db = require("../src/config/firebase");
+const { createEmployee } = require("../src/services/employee.service");
+const { createMember } = require("../src/services/member.service");
 
 process.env.OTP_DEV_MODE = "true";
 process.env.OTP_DEV_SHOW_CODE = "true";
@@ -25,6 +28,10 @@ function wibDate() {
   }).format(new Date());
 }
 
+function emailKey(email) {
+  return Buffer.from(String(email).toLowerCase()).toString("base64url");
+}
+
 async function main() {
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
@@ -38,13 +45,21 @@ async function main() {
     return { status: response.status, body };
   }
 
+  const stamp = Date.now();
+  const smokePassword = `Smoke-${stamp}-A1`;
+  const smokeEmployeeEmail = `smoke-employee-${stamp}@birona.test`;
+  const smokeMemberEmail = `smoke-member-${stamp}@birona.test`;
+  const smokeMemberPhone = `0899${String(stamp).slice(-8)}`;
+
+  let tempEmployeeId = null;
+  let tempMember = null;
   let pendingChallengeId = null;
 
   try {
     const health = await call("/api/health");
     check("health endpoint", health.status === 200);
 
-    const login = await call("/api/auth/manager/login", {
+    const managerLogin = await call("/api/auth/manager/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -53,83 +68,49 @@ async function main() {
       }),
     });
 
-    const loginData = login.body?.data;
-    pendingChallengeId = loginData?.challenge_id || null;
+    const managerData = managerLogin.body?.data;
+    const managerToken = managerData?.token;
 
     check(
-      "manager login requests OTP",
-      login.status === 200 &&
-        loginData?.otp_required === true &&
-        Boolean(loginData?.challenge_id) &&
-        !loginData?.token,
-      login.body?.message || `status ${login.status}`
-    );
-    check(
-      "dev OTP code available for smoke test",
-      /^\d{6}$/.test(String(loginData?.dev_code || ""))
+      "manager login without OTP",
+      managerLogin.status === 200 &&
+        Boolean(managerToken) &&
+        managerData?.otp_required !== true &&
+        !managerData?.challenge_id &&
+        managerData?.user?.role === "manager",
+      managerLogin.body?.message || `status ${managerLogin.status}`
     );
 
-    if (!loginData?.challenge_id || !loginData?.dev_code) return;
-
-    const resend = await call("/api/auth/otp/resend", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: loginData.challenge_id,
-      }),
-    });
-    check(
-      "OTP resend cooldown enforced",
-      resend.status === 429 &&
-        resend.body?.code === "OTP_RESEND_COOLDOWN"
-    );
-
-    const wrongCode =
-      loginData.dev_code === "000000" ? "111111" : "000000";
-
-    const wrongOtp = await call("/api/auth/otp/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: loginData.challenge_id,
-        code: wrongCode,
-      }),
-    });
-    check(
-      "wrong OTP rejected",
-      wrongOtp.status === 401 && wrongOtp.body?.code === "INVALID_OTP"
-    );
-
-    const verify = await call("/api/auth/otp/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: loginData.challenge_id,
-        code: loginData.dev_code,
-      }),
-    });
-
-    const managerToken = verify.body?.data?.token;
-    check(
-      "manager OTP verified",
-      verify.status === 200 && Boolean(managerToken),
-      verify.body?.message || `status ${verify.status}`
-    );
-
-    if (managerToken) pendingChallengeId = null;
     if (!managerToken) return;
 
-    const replay = await call("/api/auth/otp/verify", {
+    const tempEmployee = await createEmployee({
+      name: "Smoke Employee",
+      email: smokeEmployeeEmail,
+      password: smokePassword,
+      position: "Smoke Test",
+      phone: null,
+    });
+    tempEmployeeId = tempEmployee.id;
+
+    const employeeLogin = await call("/api/auth/employee/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        challenge_id: loginData.challenge_id,
-        code: loginData.dev_code,
+        email: smokeEmployeeEmail,
+        password: smokePassword,
       }),
     });
+
+    const employeeLoginData = employeeLogin.body?.data;
+
     check(
-      "OTP is single use",
-      replay.status === 401 && replay.body?.code === "OTP_EXPIRED"
+      "employee login without OTP",
+      employeeLogin.status === 200 &&
+        Boolean(employeeLoginData?.token) &&
+        employeeLoginData?.otp_required !== true &&
+        !employeeLoginData?.challenge_id &&
+        employeeLoginData?.user?.role === "employee",
+      employeeLogin.body?.message || `status ${employeeLogin.status}`
     );
 
     const headers = {
@@ -255,12 +236,155 @@ async function main() {
       missingReview.status === 404 &&
         missingReview.body?.code === "AUDIT_NOT_FOUND"
     );
+
+    tempMember = await createMember({
+      name: "Smoke Member",
+      email: smokeMemberEmail,
+      phone: smokeMemberPhone,
+      passwordHash: await bcrypt.hash(smokePassword, 10),
+    });
+
+    const wrongMemberLogin = await call("/api/auth/member/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: smokeMemberEmail,
+        password: "wrong-password",
+      }),
+    });
+
+    check(
+      "wrong member password rejected without OTP",
+      wrongMemberLogin.status === 401 &&
+        wrongMemberLogin.body?.code === "INVALID_CREDENTIALS" &&
+        !wrongMemberLogin.body?.data?.challenge_id
+    );
+
+    const memberLogin = await call("/api/auth/member/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: smokeMemberEmail,
+        password: smokePassword,
+      }),
+    });
+
+    const memberLoginData = memberLogin.body?.data;
+    pendingChallengeId = memberLoginData?.challenge_id || null;
+
+    check(
+      "member login requests OTP",
+      memberLogin.status === 200 &&
+        memberLoginData?.otp_required === true &&
+        Boolean(memberLoginData?.challenge_id) &&
+        Boolean(memberLoginData?.email_masked) &&
+        !memberLoginData?.token,
+      memberLogin.body?.message || `status ${memberLogin.status}`
+    );
+    check(
+      "dev OTP code available for smoke test",
+      /^\d{6}$/.test(String(memberLoginData?.dev_code || ""))
+    );
+
+    if (!memberLoginData?.challenge_id || !memberLoginData?.dev_code) return;
+
+    const resend = await call("/api/auth/otp/resend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        challenge_id: memberLoginData.challenge_id,
+      }),
+    });
+    check(
+      "OTP resend cooldown enforced",
+      resend.status === 429 &&
+        resend.body?.code === "OTP_RESEND_COOLDOWN"
+    );
+
+    const wrongCode =
+      memberLoginData.dev_code === "000000" ? "111111" : "000000";
+
+    const wrongOtp = await call("/api/auth/otp/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        challenge_id: memberLoginData.challenge_id,
+        code: wrongCode,
+      }),
+    });
+    check(
+      "wrong OTP rejected",
+      wrongOtp.status === 401 && wrongOtp.body?.code === "INVALID_OTP"
+    );
+
+    const verify = await call("/api/auth/otp/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        challenge_id: memberLoginData.challenge_id,
+        code: memberLoginData.dev_code,
+      }),
+    });
+
+    const verifiedData = verify.body?.data;
+    const memberToken = verifiedData?.token;
+
+    check(
+      "member OTP verified",
+      verify.status === 200 &&
+        Boolean(memberToken) &&
+        verifiedData?.member?.id === tempMember.id &&
+        verifiedData?.member?.email === smokeMemberEmail,
+      verify.body?.message || `status ${verify.status}`
+    );
+
+    if (memberToken) pendingChallengeId = null;
+    if (!memberToken) return;
+
+    const replay = await call("/api/auth/otp/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        challenge_id: memberLoginData.challenge_id,
+        code: memberLoginData.dev_code,
+      }),
+    });
+    check(
+      "OTP is single use",
+      replay.status === 401 && replay.body?.code === "OTP_EXPIRED"
+    );
+
+    const memberMe = await call("/api/member/me", {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${memberToken}`,
+      },
+    });
+    check(
+      "member token can access member profile",
+      memberMe.status === 200 && memberMe.body?.data?.email === smokeMemberEmail
+    );
   } finally {
     if (pendingChallengeId) {
       await db
         .ref(`loginChallenges/${pendingChallengeId}`)
         .remove()
         .catch(() => {});
+    }
+
+    if (tempEmployeeId) {
+      await db
+        .ref(`employees/${tempEmployeeId}`)
+        .remove()
+        .catch(() => {});
+    }
+
+    if (tempMember) {
+      await Promise.all([
+        db.ref(`members/${tempMember.id}`).remove().catch(() => {}),
+        db.ref(`memberEmails/${emailKey(smokeMemberEmail)}`).remove().catch(() => {}),
+        db.ref(`memberPhones/${smokeMemberPhone}`).remove().catch(() => {}),
+      ]);
     }
 
     await new Promise((resolve) => server.close(resolve));
