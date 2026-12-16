@@ -81,10 +81,41 @@ async function main() {
       Authorization: `Bearer ${employeeToken}`,
     };
 
-    const deviceStatus = await call("/api/auth/device/status", {
+    const invalidHistory = await call(
+      "/api/attendance/history?month=not-a-month",
+      { headers: employeeHeaders }
+    );
+    check(
+      "invalid attendance history month rejected",
+      invalidHistory.status === 400
+    );
+
+    const history = await call(
+      `/api/attendance/history?month=${encodeURIComponent(wibDate().slice(0, 7))}`,
+      { headers: employeeHeaders }
+    );
+    const historyRows = history.body?.data;
+    check(
+      "employee monthly attendance history",
+      history.status === 200 && Array.isArray(historyRows)
+    );
+    check(
+      "employee history excludes sensitive fields",
+      Array.isArray(historyRows) &&
+        historyRows.every(
+          (row) =>
+            !("employee_id" in row) &&
+            !("photo" in row) &&
+            !("location" in row) &&
+            !("security" in row) &&
+            !("security_actions" in row)
+        )
+    );
+
+    const removedDeviceApi = await call("/api/auth/device/status", {
       headers: employeeHeaders,
     });
-    check("employee device status", deviceStatus.status === 200);
+    check("passkey device API removed", removedDeviceApi.status === 404);
 
     const invalidAction = await call("/api/attendance/start", {
       method: "POST",
@@ -113,9 +144,6 @@ async function main() {
       legacy.status === 410 &&
         legacy.body?.code === "LEGACY_ATTENDANCE_DISABLED"
     );
-
-    const devices = await call("/api/attendance/devices", { headers });
-    check("manager device list", devices.status === 200);
 
     const today = wibDate();
     const attendance = await call(

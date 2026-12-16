@@ -9,24 +9,58 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock3,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  History,
   ShieldCheck,
   ShieldAlert,
   LocateFixed,
-  Smartphone,
-  Fingerprint,
   Loader2,
   X,
 } from 'lucide-react'
-import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
 import { getSession, getToken, normalizeRole } from '../auth/birona-auth'
 import {
-  getDeviceStatus,
-  registerDevice,
+  getAttendanceHistory,
   startAttendance,
   completeAttendance,
 } from '../service/attendanceService'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+
+function currentJakartaMonth() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+  }).format(new Date())
+}
+
+function shiftMonth(month, offset) {
+  const [year, monthNumber] = month.split('-').map(Number)
+  const date = new Date(Date.UTC(year, monthNumber - 1 + offset, 1))
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+function formatWorkDate(value) {
+  return new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'UTC',
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${value}T00:00:00Z`))
+}
+
+function attendanceStatusLabel(status) {
+  const labels = {
+    present: 'Hadir',
+    late: 'Terlambat',
+    absent: 'Tidak hadir',
+    leave: 'Izin',
+  }
+  return labels[status] || status || 'Tercatat'
+}
 
 function requestMotionPermission() {
   if (
@@ -120,6 +154,7 @@ export default function Attendance() {
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const streamRef = useRef(null)
+  const submissionLockRef = useRef(false)
 
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraLoading, setCameraLoading] = useState(false)
@@ -138,12 +173,6 @@ export default function Attendance() {
   const [submitError, setSubmitError] = useState('')
   const [verificationResult, setVerificationResult] = useState(null)
 
-  const [deviceState, setDeviceState] = useState({
-    status: 'loading',
-    device: null,
-  })
-  const [deviceError, setDeviceError] = useState('')
-  const [deviceLoading, setDeviceLoading] = useState(false)
   const [livenessInstruction, setLivenessInstruction] = useState('')
   const [motionProgress, setMotionProgress] = useState('')
 
@@ -153,83 +182,71 @@ export default function Attendance() {
 
   const [shifts, setShifts] = useState([])
   const [selectedShift, setSelectedShift] = useState('')
+  const [historyMonth, setHistoryMonth] = useState(currentJakartaMonth)
+  const [attendanceHistory, setAttendanceHistory] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState('')
+  const historyRequestRef = useRef(0)
+
+  const loadAttendanceHistory = useCallback(async () => {
+    const requestId = ++historyRequestRef.current
+    setHistoryLoading(true)
+    setHistoryError('')
+
+    try {
+      const rows = await getAttendanceHistory(historyMonth)
+      if (requestId === historyRequestRef.current) {
+        setAttendanceHistory(Array.isArray(rows) ? rows : [])
+      }
+    } catch (error) {
+      if (requestId === historyRequestRef.current) {
+        setHistoryError(error.message || 'Riwayat absensi tidak dapat dimuat.')
+      }
+    } finally {
+      if (requestId === historyRequestRef.current) setHistoryLoading(false)
+    }
+  }, [historyMonth])
+
+  const refreshTodayAttendance = useCallback(async () => {
+    const token = getToken()
+    if (!token) return null
+
+    try {
+      const response = await fetch(`${API_URL}/api/attendance/today`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.data) return null
+
+      const attendance = result.data
+      setAttendanceSaved(true)
+      setAttendanceMode(
+        attendance.status === 'leave'
+          ? 'leave'
+          : attendance.status === 'absent'
+            ? 'absent'
+            : attendance.check_out
+              ? 'done'
+              : 'check-out'
+      )
+      setAttendanceCheckedOut(Boolean(attendance.check_out))
+      return attendance
+    } catch {
+      return null
+    }
+  }, [])
+
+  useEffect(() => {
+    loadAttendanceHistory()
+  }, [loadAttendanceHistory])
 
   useEffect(() => {
     const interval = setInterval(() => setCurrentTime(new Date()), 1000)
     return () => clearInterval(interval)
   }, [])
-
-  const loadDevice = useCallback(async () => {
-    try {
-      setDeviceError('')
-      const data = await getDeviceStatus()
-      setDeviceState({
-        status: data?.status || 'none',
-        device: data?.device || null,
-      })
-    } catch (error) {
-      setDeviceError(error.message)
-      setDeviceState({ status: 'error', device: null })
-    }
-  }, [])
-
-  useEffect(() => {
-    loadDevice()
-  }, [loadDevice])
-
-  useEffect(() => {
-    if (deviceState.status !== 'pending') return undefined
-
-    const interval = setInterval(async () => {
-      try {
-        const data = await getDeviceStatus()
-        if (data?.status && data.status !== 'pending') {
-          setDeviceState({
-            status: data.status,
-            device: data.device || null,
-          })
-          setDeviceError('')
-        }
-      } catch {
-        // Abaikan polling sementara; status bisa dicek manual.
-      }
-    }, 5000)
-
-    return () => clearInterval(interval)
-  }, [deviceState.status])
-
-  const setupDevice = async () => {
-    if (deviceLoading) return
-
-    setDeviceLoading(true)
-    setDeviceError('')
-
-    try {
-      if (!browserSupportsWebAuthn()) {
-        throw new Error(
-          'Browser ini tidak mendukung passkey/WebAuthn. Gunakan Chrome atau Edge terbaru.',
-        )
-      }
-
-      const label = /Mobi|Android/i.test(navigator.userAgent)
-        ? 'HP Karyawan'
-        : 'Laptop/PC Karyawan'
-
-      const data = await registerDevice({ label })
-      setDeviceState({
-        status: data?.status || 'pending',
-        device: data?.device || null,
-      })
-    } catch (error) {
-      setDeviceError(
-        error?.name === 'InvalidStateError'
-          ? 'Perangkat ini sudah pernah terdaftar. Hubungi manager jika perlu mencabut perangkat lama.'
-          : error.message || 'Pendaftaran perangkat gagal.',
-      )
-    } finally {
-      setDeviceLoading(false)
-    }
-  }
 
   const stopCamera = useCallback(() => {
     if (streamRef.current) {
@@ -403,14 +420,9 @@ export default function Attendance() {
   }
 
   const runSecureAttendance = async (action) => {
-    if (submitting) return
+    if (submitting || submissionLockRef.current) return
 
     setSubmitError('')
-
-    if (deviceState.status !== 'active') {
-      setSubmitError('Perangkat belum terverifikasi. Selesaikan pendaftaran passkey terlebih dahulu.')
-      return
-    }
 
     if (action === 'check_in') {
       if (attendanceSaved) return
@@ -440,6 +452,7 @@ export default function Attendance() {
       return
     }
 
+    submissionLockRef.current = true
     const motionPermissionPromise = requestMotionPermission()
 
     setSubmitting(true)
@@ -459,7 +472,7 @@ export default function Attendance() {
       const motionPermission = await motionPermissionPromise
       const motion = await collectMotionSamples(1400, motionPermission)
 
-      setMotionProgress('Verifikasi passkey perangkat...')
+      setMotionProgress('Mengirim bukti absensi untuk diverifikasi...')
 
       const data = await completeAttendance({
         nonce: started.nonce,
@@ -478,7 +491,6 @@ export default function Attendance() {
           completed_at: new Date().toISOString(),
           ...motion,
         },
-        webauthnOptions: started.webauthn,
         notes:
           action === 'check_in'
             ? 'Absensi melalui aplikasi BIRONA'
@@ -501,12 +513,31 @@ export default function Attendance() {
         setAttendanceCheckedOut(true)
         setAttendanceMode('done')
       }
+      loadAttendanceHistory()
     } catch (error) {
       console.error('Attendance submission error:', error)
 
       const reasons = Array.isArray(error?.details?.reasons)
         ? error.details.reasons
         : []
+
+      const alreadyCheckedIn =
+        error.code === 'ALREADY_CHECKED_IN' ||
+        reasons.some((reason) => /sudah check-in/i.test(reason))
+
+      if (action === 'check_in' && (alreadyCheckedIn || error.code === 'NONCE_ALREADY_USED')) {
+        const attendance = await refreshTodayAttendance()
+        if (attendance?.check_in || alreadyCheckedIn) {
+          setSubmitError('Absensi masuk hari ini sudah tercatat. Check-in hanya dapat dilakukan satu kali per hari; status sudah diperbarui.')
+          loadAttendanceHistory()
+          return
+        }
+
+        if (error.code === 'NONCE_ALREADY_USED') {
+          setSubmitError('Sesi absensi ini sudah diproses. Silakan mulai absensi baru.')
+          return
+        }
+      }
 
       setSubmitError(
         [error.message, ...reasons.filter((item) => item !== error.message)]
@@ -516,6 +547,7 @@ export default function Attendance() {
       setLivenessInstruction('')
       setMotionProgress('')
     } finally {
+      submissionLockRef.current = false
       setSubmitting(false)
     }
   }
@@ -524,12 +556,13 @@ export default function Attendance() {
   const submitCheckOut = () => runSecureAttendance('check_out')
 
   const submitLeave = async () => {
-    if (submitting) return
+    if (submitting || submissionLockRef.current) return
     if (!leaveReason.trim()) {
       setSubmitError('Alasan izin wajib diisi.')
       return
     }
 
+    submissionLockRef.current = true
     setSubmitError('')
     setSubmitting(true)
 
@@ -558,46 +591,18 @@ export default function Attendance() {
       setLeaveOpen(false)
       setLeaveReason('')
       stopCamera()
+      loadAttendanceHistory()
     } catch (error) {
       setSubmitError(error.message || 'Terjadi kesalahan saat mengajukan izin.')
     } finally {
+      submissionLockRef.current = false
       setSubmitting(false)
     }
   }
 
   useEffect(() => {
-    async function loadTodayAttendance() {
-      const token = getToken()
-      if (!token) return
-
-      try {
-        const response = await fetch(`${API_URL}/api/attendance/today`, {
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-        })
-        const result = await response.json().catch(() => ({}))
-        if (response.ok && result.data) {
-          setAttendanceSaved(true)
-          setAttendanceMode(
-            result.data.status === 'leave'
-              ? 'leave'
-              : result.data.status === 'absent'
-                ? 'absent'
-                : result.data.check_out
-                  ? 'done'
-                  : 'check-out'
-          )
-          setAttendanceCheckedOut(Boolean(result.data.check_out))
-        }
-      } catch {
-        // Absensi baru diproses saat pengguna menekan tombol.
-      }
-    }
-
-    loadTodayAttendance()
-  }, [])
+    refreshTodayAttendance()
+  }, [refreshTodayAttendance])
 
   useEffect(() => {
     async function loadShifts() {
@@ -645,16 +650,29 @@ export default function Attendance() {
     second: '2-digit',
   })
 
-  const deviceActive = deviceState.status === 'active'
   const canCapture =
     !attendanceCheckedOut &&
     attendanceMode !== 'leave' &&
     attendanceMode !== 'absent' &&
     attendanceMode !== 'done'
-  const ready = Boolean(
-    deviceActive && selectedShift && photo && location,
+  const ready = Boolean(selectedShift && photo && location)
+  const checkoutReady = Boolean(photo && location)
+  const historySummary = attendanceHistory.reduce(
+    (summary, row) => {
+      const status = String(row.status || 'present').toLowerCase()
+      if (status === 'present' || status === 'late') summary.present += 1
+      if (status === 'late') summary.late += 1
+      if (status === 'leave') summary.leave += 1
+      if (status === 'absent') summary.absent += 1
+      return summary
+    },
+    { present: 0, late: 0, leave: 0, absent: 0 },
   )
-  const checkoutReady = Boolean(deviceActive && photo && location)
+  const historyMonthLabel = new Intl.DateTimeFormat('id-ID', {
+    timeZone: 'UTC',
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(`${historyMonth}-01T00:00:00Z`))
 
   return (
     <div className="space-y-6 pb-8">
@@ -702,17 +720,10 @@ export default function Attendance() {
       >
         {[
           {
-            label: 'Perangkat',
-            ready: deviceActive,
-            text:
-              deviceState.status === 'active'
-                ? 'Passkey aktif'
-                : deviceState.status === 'pending'
-                  ? 'Menunggu manager'
-                  : deviceState.status === 'loading'
-                    ? 'Memeriksa...'
-                    : 'Belum terdaftar',
-            icon: Fingerprint,
+            label: 'Sesi',
+            ready: Boolean(getToken()),
+            text: getToken() ? 'Login aktif' : 'Belum login',
+            icon: ShieldCheck,
           },
           {
             label: 'Kamera',
@@ -758,99 +769,117 @@ export default function Attendance() {
         })}
       </motion.section>
 
-      {/* DEVICE / PASSKEY */}
+      {/* MONTHLY ATTENDANCE HISTORY */}
       <motion.section
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-        className="rounded-[22px] border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
+        transition={{ delay: 0.09 }}
+        className="overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-sm"
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
-              deviceActive ? 'bg-emerald-50 text-emerald-600' : 'bg-indigo-50 text-[#4940a6]'
-            }`}>
-              {deviceState.status === 'loading' ? (
-                <Loader2 size={22} className="animate-spin" />
-              ) : deviceActive ? (
-                <Fingerprint size={22} />
-              ) : (
-                <Smartphone size={22} />
-              )}
+        <div className="flex flex-col gap-4 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-[#4940a6]">
+              <History size={20} />
             </div>
             <div>
-              <h2 className="font-bold text-[#25245f]">Perangkat & Passkey</h2>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-500">
-                Satu karyawan hanya boleh memiliki satu perangkat aktif. Pendaftaran passkey harus disetujui manager.
-              </p>
-              {deviceState.device?.label && (
-                <p className="mt-2 text-xs font-semibold text-slate-600">
-                  Perangkat: {deviceState.device.label}
-                </p>
-              )}
+              <h2 className="font-bold text-[#25245f]">Riwayat & Rekap Absensi</h2>
+                <p className="mt-1 text-xs text-slate-400">Catatan kehadiran bulanan akun Anda.</p>
             </div>
           </div>
-
-          <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
-            {deviceActive ? (
-              <span className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-xs font-bold text-emerald-700">
-                <CheckCircle2 size={15} />
-                Perangkat terverifikasi
-              </span>
-            ) : deviceState.status === 'pending' ? (
-              <>
-                <span className="inline-flex items-center justify-center gap-2 rounded-full bg-amber-50 px-4 py-2 text-xs font-bold text-amber-700">
-                  <Clock3 size={15} />
-                  Menunggu persetujuan manager
-                </span>
-                <button
-                  type="button"
-                  onClick={loadDevice}
-                  className="text-xs font-bold text-[#4940a6] underline-offset-2 hover:underline"
-                >
-                  Cek status perangkat
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={setupDevice}
-                disabled={deviceLoading || deviceState.status === 'loading'}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#40369d] px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-900/10 transition hover:bg-[#302779] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {deviceLoading ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Fingerprint size={16} />
-                )}
-                {deviceLoading ? 'Mendaftarkan...' : 'Daftarkan Perangkat Ini'}
-              </button>
-            )}
+          <div className="flex items-center justify-between gap-3 sm:justify-end">
+            <button
+              type="button"
+              onClick={() => setHistoryMonth((month) => shiftMonth(month, -1))}
+              aria-label="Bulan sebelumnya"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50"
+            >
+              <ChevronLeft size={18} />
+            </button>
+            <div className="flex min-w-[145px] items-center justify-center gap-2 text-sm font-bold capitalize text-[#25245f]">
+              <CalendarDays size={16} className="text-[#4940a6]" />
+              {historyMonthLabel}
+            </div>
+            <button
+              type="button"
+              onClick={() => setHistoryMonth((month) => shiftMonth(month, 1))}
+              disabled={historyMonth >= currentJakartaMonth()}
+              aria-label="Bulan berikutnya"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronRight size={18} />
+            </button>
           </div>
         </div>
 
-        {(deviceError || deviceState.status === 'error') && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-relaxed text-red-600">
-            <AlertCircle size={16} className="mt-0.5 shrink-0" />
-            <div>
-              <p>{deviceError || 'Status perangkat tidak dapat dimuat.'}</p>
-              <button
-                type="button"
-                onClick={loadDevice}
-                className="mt-2 font-bold underline underline-offset-2"
-              >
-                Muat ulang status
+        <div className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-4 sm:px-6">
+          {[
+            { label: 'Hadir', count: historySummary.present, color: 'text-emerald-700 bg-emerald-50' },
+            { label: 'Terlambat', count: historySummary.late, color: 'text-amber-700 bg-amber-50' },
+            { label: 'Izin', count: historySummary.leave, color: 'text-indigo-700 bg-indigo-50' },
+            { label: 'Tidak hadir', count: historySummary.absent, color: 'text-rose-700 bg-rose-50' },
+          ].map((item) => (
+            <div key={item.label} className={`rounded-xl px-4 py-3 ${item.color}`}>
+              <p className="text-[11px] font-semibold opacity-80">{item.label}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{historyLoading ? '—' : item.count}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="border-t border-slate-100 px-5 py-4 sm:px-6">
+          {historyLoading ? (
+            <div className="flex items-center justify-center gap-2 py-6 text-xs font-medium text-slate-500">
+              <Loader2 size={16} className="animate-spin text-[#4940a6]" />
+              Memuat riwayat absensi...
+            </div>
+          ) : historyError ? (
+            <div className="flex flex-col items-center gap-3 py-5 text-center">
+              <p className="text-xs text-red-600">{historyError}</p>
+              <button type="button" onClick={loadAttendanceHistory} className="text-xs font-bold text-[#4940a6] underline underline-offset-2">
+                Coba lagi
               </button>
             </div>
-          </div>
-        )}
+          ) : attendanceHistory.length === 0 ? (
+            <div className="py-6 text-center">
+              <p className="text-sm font-semibold text-slate-600">Belum ada catatan absensi</p>
+              <p className="mt-1 text-xs text-slate-400">Data untuk {historyMonthLabel} akan muncul setelah absensi tercatat.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {[...attendanceHistory].reverse().map((row) => {
+                const status = String(row.status || 'present').toLowerCase()
+                const statusColor = status === 'absent'
+                  ? 'bg-rose-50 text-rose-700'
+                  : status === 'leave'
+                    ? 'bg-indigo-50 text-indigo-700'
+                    : status === 'late'
+                      ? 'bg-amber-50 text-amber-700'
+                      : 'bg-emerald-50 text-emerald-700'
 
-        {deviceState.status !== 'active' && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-700">
-            <ShieldAlert size={16} className="mt-0.5 shrink-0" />
-            Absensi baru dapat dikirim setelah perangkat aktif dan disetujui manager.
-          </div>
-        )}
+                return (
+                  <div key={row.work_date} className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs font-bold text-[#25245f]">{formatWorkDate(row.work_date)}</p>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {row.leave_type || row.shift_name || (row.scheduled_start ? `Jadwal ${row.scheduled_start}` : 'Absensi harian')}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-[11px] font-medium text-slate-500">
+                        {row.check_in ? `Masuk ${row.check_in}` : ''}
+                        {row.check_in && row.check_out ? ' · ' : ''}
+                        {row.check_out ? `Pulang ${row.check_out}` : ''}
+                        {!row.check_in && !row.check_out ? '—' : ''}
+                      </span>
+                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${statusColor}`}>
+                        {attendanceStatusLabel(status)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
       </motion.section>
 
       {/* MAIN CONTENT */}
@@ -1121,6 +1150,9 @@ export default function Attendance() {
           {shifts.length === 0 && (
             <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">Belum ada shift aktif untuk hari ini. Hubungi manager.</p>
           )}
+          {shifts.length > 0 && (
+            <p className="mt-3 text-xs text-slate-500">Check-in tetap dapat dilakukan setelah jam mulai shift; sistem akan mencatat status terlambat.</p>
+          )}
         </motion.section>
       </div>
 
@@ -1201,8 +1233,8 @@ export default function Attendance() {
                     Untuk absen pulang, ambil selfie baru dan deteksi lokasi terbaru terlebih dahulu.
                   </p>
                   <button type="button" disabled={!checkoutReady || submitting} onClick={submitCheckOut} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300">
-                    <Fingerprint size={16} />
-                    {checkoutReady ? 'Absen Pulang dengan Passkey' : 'Ambil Selfie & Lokasi untuk Pulang'}
+                    <ShieldCheck size={16} />
+                    {checkoutReady ? 'Kirim Absen Pulang' : 'Ambil Selfie & Lokasi untuk Pulang'}
                   </button>
                 </>
               )}
@@ -1212,7 +1244,7 @@ export default function Attendance() {
               <p className="text-sm font-bold text-[#25245f]">Pilih shift, ambil foto, dan deteksi lokasi.</p>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <button type="button" disabled={submitting} onClick={() => setLeaveOpen(true)} className="flex h-11 items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-5 text-xs font-bold text-amber-700"><AlertCircle size={16} />Ajukan Izin</button>
-                <button disabled={!ready || submitting} onClick={submitAttendance} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300"><ShieldCheck size={16} />{ready ? 'Kirim Absensi dengan Passkey' : 'Belum Siap'}</button>
+                <button disabled={!ready || submitting} onClick={submitAttendance} className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#40369d] px-6 text-xs font-bold text-white disabled:bg-slate-300"><ShieldCheck size={16} />{ready ? 'Kirim Absensi' : 'Belum Siap'}</button>
               </div>
             </div>
           )}

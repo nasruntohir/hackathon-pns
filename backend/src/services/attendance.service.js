@@ -12,7 +12,6 @@ const {
   isIpInCidrs,
 } = require("../utils/geo");
 const securityService = require("./attendance-security.service");
-const webauthnService = require("./webauthn.service");
 
 const ATTENDANCE_PATH = "attendance";
 const EMPLOYEES_PATH = "employees";
@@ -574,6 +573,28 @@ async function listAttendance({ date, from, to, employeeId }) {
   );
 }
 
+async function listEmployeeAttendance({ from, to, employeeId }) {
+  const snapshot = await db
+    .ref(ATTENDANCE_PATH)
+    .orderByKey()
+    .startAt(from)
+    .endAt(to)
+    .once("value");
+
+  return filterAndSort(
+    flattenAttendance(snapshot.val()),
+    employeeId
+  ).map((row) => ({
+    work_date: row.work_date,
+    status: row.status || "present",
+    check_in: row.check_in || null,
+    check_out: row.check_out || null,
+    scheduled_start: row.scheduled_start || null,
+    shift_name: row.shift_name || null,
+    leave_type: row.leave_type || null,
+  }));
+}
+
 // ==========================================
 // GET ATTENDANCE DETAIL
 // ==========================================
@@ -990,15 +1011,6 @@ async function startAttendance({
   userAgent,
 }) {
   const employee = await getEmployee(employeeId);
-  const device = await securityService.getDevice(employeeId);
-
-  if (!device || device.status !== "active") {
-    throw new AppError(
-      "Perangkat belum terdaftar atau belum disetujui manager.",
-      403,
-      "DEVICE_NOT_ACTIVE"
-    );
-  }
 
   const workDate = todayWIB();
   const time = timeWIB();
@@ -1010,13 +1022,13 @@ async function startAttendance({
 
     if (snapshot.exists()) {
       throw new AppError(
-        "Karyawan sudah memiliki absensi di tanggal tersebut.",
+        "Karyawan sudah check-in hari ini. Check-in hanya dapat dilakukan satu kali per hari.",
         409,
         "ALREADY_CHECKED_IN"
       );
     }
 
-    await getShiftForCheckIn(shiftId, time);
+    await getShiftForCheckIn(shiftId, time, { enforceWindow: false });
   } else if (action === "check_out") {
     const snapshot = await db
       .ref(`${ATTENDANCE_PATH}/${workDate}/${employeeId}`)
@@ -1049,18 +1061,11 @@ async function startAttendance({
     employeeId,
     employeeName: employee.name,
     action,
-    deviceId: device.device_id,
     shiftId: shiftId || null,
     workDate,
     ip,
     userAgent,
   });
-
-  const webauthnOptions =
-    await webauthnService.generateAuthentication({
-      challenge: challenge.webauthn_challenge,
-      credential: device,
-    });
 
   return {
     nonce: challenge.nonce,
@@ -1073,8 +1078,6 @@ async function startAttendance({
       instruction: challenge.liveness_instruction,
       expires_at: challenge.expires_at,
     },
-    webauthn: webauthnOptions,
-    device: securityService.sanitizeDevice(device),
   };
 }
 
@@ -1085,28 +1088,17 @@ async function submitAttendance({
   shiftId,
   photoBase64,
   location,
-  webauthnResponse,
   liveness,
   notes,
   ip,
   userAgent,
 }) {
   const employee = await getEmployee(employeeId);
-  const device = await securityService.getDevice(employeeId);
-
-  if (!device || device.status !== "active") {
-    throw new AppError(
-      "Perangkat belum terdaftar atau belum disetujui manager.",
-      403,
-      "DEVICE_NOT_ACTIVE"
-    );
-  }
 
   const challenge =
     await securityService.consumeAttendanceChallenge({
       nonce,
       employeeId,
-      deviceId: device.device_id,
       action,
       ip,
       userAgent,
@@ -1117,11 +1109,6 @@ async function submitAttendance({
   const office = getOfficeConfig();
 
   const checks = {
-    passkey: { verified: false },
-    device: {
-      device_id: device.device_id,
-      status: device.status,
-    },
     location: {
       latitude: location.latitude,
       longitude: location.longitude,
@@ -1164,7 +1151,6 @@ async function submitAttendance({
         result: "REJECTED",
         reasons: uniqueReasons,
         checks,
-        deviceId: device.device_id,
         shiftId: challenge.shift_id || shiftId || null,
         ip,
         userAgent,
@@ -1185,63 +1171,7 @@ async function submitAttendance({
     );
   }
 
-  // 1. Passkey harus berasal dari perangkat aktif yang sama.
-  if (!webauthnResponse || typeof webauthnResponse !== "object") {
-    return reject("Respons passkey wajib dikirim.");
-  }
-
-  let authenticationInfo;
-
-  try {
-    authenticationInfo =
-      await webauthnService.verifyAuthentication({
-        response: webauthnResponse,
-        expectedChallenge: challenge.webauthn_challenge,
-        credential: device,
-      });
-  } catch (error) {
-    checks.passkey = {
-      verified: false,
-      error: error.message,
-    };
-
-    return reject(error.message);
-  }
-
-  if (
-    authenticationInfo.credentialID !== device.credential_id
-  ) {
-    checks.passkey = {
-      verified: false,
-      error: "Credential ID tidak cocok.",
-    };
-
-    return reject(
-      "Passkey yang digunakan bukan milik perangkat aktif."
-    );
-  }
-
-  checks.passkey = {
-    verified: true,
-    credential_id: authenticationInfo.credentialID,
-    device_type: authenticationInfo.credentialDeviceType,
-    backed_up: authenticationInfo.credentialBackedUp,
-    user_verified: authenticationInfo.userVerified,
-    origin: authenticationInfo.origin,
-    rp_id: authenticationInfo.rpID,
-  };
-
-  try {
-    await securityService.updateDeviceCounter({
-      employeeId,
-      credentialId: authenticationInfo.credentialID,
-      newCounter: authenticationInfo.newCounter,
-    });
-  } catch (error) {
-    return reject(error.message);
-  }
-
-  // 2. Validasi foto, ukuran, dimensi, dan metadata.
+  // 1. Validasi foto, ukuran, dimensi, dan metadata.
   let image;
 
   try {
@@ -1264,10 +1194,18 @@ async function submitAttendance({
     return reject(error.message);
   }
 
-  // 3. Akurasi GPS dan geofence kantor.
-  if (location.accuracy > office.maxGpsAccuracyM) {
+  // 2. Akurasi GPS dan geofence kantor (opsional).
+  // GPS lokasi tetap wajib dikirim dan dicatat. Akurasi rendah tidak
+  // menolak absensi kecuali ATTENDANCE_ENFORCE_GPS_ACCURACY=true.
+  // Penolakan radius kantor hanya bila ATTENDANCE_ENFORCE_GEOFENCE=true.
+  const gpsAccuracyLow = location.accuracy > office.maxGpsAccuracyM;
+
+  checks.location.accuracy_low = gpsAccuracyLow;
+  checks.location.accuracy_enforced = office.enforceGpsAccuracy;
+
+  if (gpsAccuracyLow && office.enforceGpsAccuracy) {
     return reject(
-      `Akurasi GPS ±${Math.round(location.accuracy)} m melebihi batas ${office.maxGpsAccuracyM} m.`
+      `Akurasi GPS ${Math.round(location.accuracy)} m melebihi batas ${office.maxGpsAccuracyM} m.`
     );
   }
 
@@ -1292,19 +1230,22 @@ async function submitAttendance({
     checks.location.distance_m = Math.round(distance);
     checks.location.effective_distance_m =
       Math.round(effectiveDistance);
+    checks.location.geofence_enforced = office.enforceGeofence;
 
-    if (effectiveDistance > office.radiusM) {
+    if (
+      office.enforceGeofence &&
+      effectiveDistance > office.radiusM
+    ) {
       return reject(
         `Lokasi berada di luar radius kantor (${Math.round(effectiveDistance)} m > ${office.radiusM} m).`
       );
     }
   } else {
-    reasons.push(
-      "Koordinat kantor belum dikonfigurasi; geofence tidak diperiksa."
-    );
+    checks.location.geofence_configured = false;
+    checks.location.geofence_enforced = false;
   }
 
-  // 4. IP kantor opsional.
+  // 3. IP kantor opsional.
   if (office.ipConfigured) {
     const matched = isIpInCidrs(ip, office.cidrs);
     checks.ip.matched_office = matched;
@@ -1322,7 +1263,7 @@ async function submitAttendance({
     }
   }
 
-  // 5. Liveness challenge dan sensor gerakan.
+  // 4. Liveness challenge dan sensor gerakan.
   const livenessResult = evaluateLiveness(
     liveness,
     challenge
@@ -1336,7 +1277,7 @@ async function submitAttendance({
 
   reasons.push(...livenessResult.warnings);
 
-  // 6. Shift dan pencegahan absensi ganda.
+  // 5. Shift dan pencegahan absensi ganda.
   const attendanceRef = db.ref(
     `${ATTENDANCE_PATH}/${workDate}/${employeeId}`
   );
@@ -1411,7 +1352,7 @@ async function submitAttendance({
     };
   }
 
-  // 7. Deteksi impossible travel.
+  // 6. Deteksi impossible travel.
   const travel = await evaluateImpossibleTravel({
     employeeId,
     workDate,
@@ -1429,7 +1370,7 @@ async function submitAttendance({
     );
   }
 
-  // 8. Simpan selfie setelah seluruh pemeriksaan keras lolos.
+  // 7. Simpan selfie setelah seluruh pemeriksaan keras lolos.
   let uploadedPhoto;
 
   try {
@@ -1462,7 +1403,11 @@ async function submitAttendance({
       work_date: workDate,
       check_in: time,
       check_out: null,
-      status: "present",
+      status:
+        (timeToMinutes(time) ?? 0) >
+        (timeToMinutes(shift.start_time) ?? 0)
+          ? "late"
+          : "present",
       scheduled_start: shift.start_time,
       late_grace_minutes: 0,
       notes:
@@ -1484,6 +1429,7 @@ async function submitAttendance({
       updated_at: timestamp,
     };
 
+    // Atomically enforce one check-in per employee and work date, including concurrent submissions.
     const result = await attendanceRef.transaction(
       (current) => {
         if (current !== null) return;
@@ -1522,11 +1468,15 @@ async function submitAttendance({
 
     const result = await attendanceRef.transaction(
       (current) => {
-        if (
-          !current ||
-          !current.check_in ||
-          current.check_out
-        ) {
+        // Firebase memanggil update function dengan cache lokal lebih dulu.
+        // Saat cache kosong, current bernilai null meski data ada di server.
+        // Kembalikan null (bukan undefined) agar transaksi melakukan sinkronisasi
+        // ke server dan dipanggil ulang dengan data terbaru, bukan langsung abort.
+        if (current === null) {
+          return null;
+        }
+
+        if (!current.check_in || current.check_out) {
           return;
         }
 
@@ -1538,11 +1488,32 @@ async function submitAttendance({
           ...current,
           ...patch,
         };
-      }
+      },
+      undefined,
+      false
     );
 
-    if (!result.committed) {
+    const savedRow =
+      result.snapshot && result.snapshot.val
+        ? result.snapshot.val()
+        : null;
+
+    if (!result.committed || !savedRow?.check_out) {
       await cleanupUploadedPhoto(uploadedPhoto);
+
+      const latest = (
+        await attendanceRef.once("value")
+      ).val();
+
+      if (!latest?.check_in) {
+        return reject(
+          "Belum ada absensi check-in di tanggal tersebut."
+        );
+      }
+
+      if (latest?.check_out) {
+        return reject("Karyawan sudah check-out.");
+      }
 
       return reject(
         "Check-out tidak dapat disimpan. Muat ulang status absensi."
@@ -1552,7 +1523,7 @@ async function submitAttendance({
     row = {
       work_date: workDate,
       employee_id: employeeId,
-      ...result.snapshot.val(),
+      ...savedRow,
     };
   }
 
@@ -1571,7 +1542,6 @@ async function submitAttendance({
       result: finalResult,
       reasons: uniqueReasons,
       checks,
-      deviceId: device.device_id,
       shiftId: challenge.shift_id || shiftId || null,
       ip,
       userAgent,
@@ -1610,6 +1580,7 @@ async function reviewAttendance({
 
 module.exports = {
   listAttendance,
+  listEmployeeAttendance,
   getAttendance,
   checkIn,
   checkOut,

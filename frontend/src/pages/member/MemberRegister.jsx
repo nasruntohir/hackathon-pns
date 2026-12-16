@@ -126,17 +126,17 @@ export default function MemberRegister() {
   }
 
   const inputClass =
-    'h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#b18c45] focus:ring-4 focus:ring-[#d7b56d]/10'
+    'h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#40369d] focus:ring-4 focus:ring-[#c7c2f4]/10'
 
   return (
     <div className="relative flex min-h-screen overflow-hidden bg-[#f6f7f9]">
       {/* Left Panel */}
-      <div className="relative hidden w-[43%] flex-col justify-between overflow-hidden bg-[#102b50] p-12 text-white lg:flex xl:p-16">
+      <div className="relative hidden w-[43%] flex-col justify-between overflow-hidden bg-[#1d1d47] p-12 text-white lg:flex xl:p-16">
         <div className="absolute -right-32 -top-32 h-[450px] w-[450px] rounded-full border border-white/[0.07]" />
-        <div className="absolute -bottom-32 -left-20 h-[400px] w-[400px] rounded-full border border-[#d7b56d]/10" />
+        <div className="absolute -bottom-32 -left-20 h-[400px] w-[400px] rounded-full border border-[#c7c2f4]/10" />
 
         <Link to="/" className="relative z-10 flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#d7b56d] text-[#102b50]">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
             <Crown size={23} />
           </div>
 
@@ -144,20 +144,20 @@ export default function MemberRegister() {
             <h1 className="text-2xl font-extrabold tracking-[0.18em]">
               BIRONA
             </h1>
-            <p className="text-[9px] font-semibold tracking-[0.25em] text-[#d7b56d]">
+            <p className="text-[9px] font-semibold tracking-[0.25em] text-[#c7c2f4]">
               MEMBER EXPERIENCE
             </p>
           </div>
         </Link>
 
         <div className="relative z-10 max-w-lg">
-          <p className="mb-5 text-xs font-bold uppercase tracking-[0.2em] text-[#e0bd75]">
+          <p className="mb-5 text-xs font-bold uppercase tracking-[0.2em] text-[#c7c2f4]">
             Become a Member
           </p>
 
           <h2 className="text-4xl font-bold leading-tight xl:text-5xl">
             Setiap transaksi punya
-            <span className="block text-[#e0bd75]">keuntungannya.</span>
+            <span className="block text-[#c7c2f4]">keuntungannya.</span>
           </h2>
 
           <p className="mt-6 max-w-md text-sm leading-7 text-white/60">
@@ -172,7 +172,7 @@ export default function MemberRegister() {
               'Pantau riwayat pesanan dalam satu tempat',
             ].map((item) => (
               <div key={item} className="flex items-center gap-3">
-                <CheckCircle2 size={18} className="text-[#e0bd75]" />
+                <CheckCircle2 size={18} className="text-[#c7c2f4]" />
                 <span className="text-sm text-white/75">{item}</span>
               </div>
             ))}
@@ -194,7 +194,7 @@ export default function MemberRegister() {
         >
           <Link
             to="/member/login"
-            className="mb-8 inline-flex items-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-[#102b50]"
+            className="mb-8 inline-flex items-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-[#1d1d47]"
           >
             <ArrowLeft size={15} />
             Kembali ke halaman login
@@ -202,20 +202,20 @@ export default function MemberRegister() {
 
           <div className="mb-7 lg:hidden">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#102b50] text-[#e0bd75]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1d1d47] text-[#c7c2f4]">
                 <Crown size={21} />
               </div>
-              <h1 className="text-xl font-extrabold tracking-[0.15em] text-[#102b50]">
+              <h1 className="text-xl font-extrabold tracking-[0.15em] text-[#1d1d47]">
                 BIRONA
               </h1>
             </div>
           </div>
 
           <div className="mb-7">
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#b18c45]">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#40369d]">
               Create Your Account
             </p>
-            <h2 className="text-3xl font-bold tracking-tight text-[#102b50]">
+            <h2 className="text-3xl font-bold tracking-tight text-[#1d1d47]">
               Daftar sebagai member
             </h2>
             <p className="mt-3 text-sm leading-6 text-slate-500">
@@ -348,7 +348,7 @@ export default function MemberRegister() {
                   type="button"
                   onClick={handleSendOtp}
                   disabled={verified}
-                  className="rounded-lg bg-[#102b50] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#173d6c] disabled:bg-emerald-600"
+                  className="rounded-lg bg-[#1d1d47] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#173d6c] disabled:bg-emerald-600"
                 >
                   {verified ? 'Terverifikasi' : otpSent ? 'Kirim Ulang OTP' : 'Kirim OTP'}
                 </button>
@@ -362,7 +362,7 @@ export default function MemberRegister() {
                     placeholder="Masukkan kode OTP"
                     maxLength={6}
                     inputMode="numeric"
-                    className="h-11 w-full rounded-lg border border-slate-200 px-4 text-sm outline-none focus:border-[#b18c45]"
+                    className="h-11 w-full rounded-lg border border-slate-200 px-4 text-sm outline-none focus:border-[#40369d]"
                   />
                   <p className="mt-2 text-[10px] text-slate-400">
                     Kode demo frontend: <strong>123456</strong>
@@ -370,7 +370,7 @@ export default function MemberRegister() {
                   <button
                     type="button"
                     onClick={handleVerifyOtp}
-                    className="mt-3 w-full rounded-lg border border-[#102b50]/20 py-2.5 text-xs font-bold text-[#102b50] hover:bg-slate-50"
+                    className="mt-3 w-full rounded-lg border border-[#1d1d47]/20 py-2.5 text-xs font-bold text-[#1d1d47] hover:bg-slate-50"
                   >
                     Verifikasi OTP
                   </button>
@@ -391,12 +391,12 @@ export default function MemberRegister() {
                 type="checkbox"
                 checked={captchaChecked}
                 onChange={(event) => setCaptchaChecked(event.target.checked)}
-                className="h-5 w-5 accent-[#102b50]"
+                className="h-5 w-5 accent-[#1d1d47]"
               />
               <span className="flex-1 text-xs font-medium text-slate-600">
                 Saya bukan robot
               </span>
-              <ShieldCheck size={22} className="text-[#102b50]" />
+              <ShieldCheck size={22} className="text-[#1d1d47]" />
             </label>
 
             {error && (
@@ -408,7 +408,7 @@ export default function MemberRegister() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] text-sm font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? 'Memproses...' : 'Buat Akun Member'}
               <ArrowRight size={17} className="transition-transform group-hover:translate-x-1" />
@@ -417,7 +417,7 @@ export default function MemberRegister() {
 
           <p className="mt-6 text-center text-xs text-slate-500">
             Sudah memiliki akun?{' '}
-            <Link to="/member/login" className="font-bold text-[#a47e37] hover:text-[#102b50]">
+            <Link to="/member/login" className="font-bold text-[#40369d] hover:text-[#1d1d47]">
               Masuk sekarang
             </Link>
           </p>

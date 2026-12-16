@@ -20,78 +20,53 @@ import { getErrorMessage } from '../service/api'
 import {
   getMe,
   getMyVouchers,
+  getVoucherCatalog,
   redeemVoucher,
   updateCachedMember,
 } from '../service/memberService'
 
-const rewards = [
-  {
-    id: 1,
-    name: 'Voucher Diskon 10%',
-    description: 'Potongan 10% untuk pembelian menu pilihan.',
-    points: 300,
-    category: 'Voucher',
-    icon: TicketPercent,
-    color: 'bg-blue-50 text-blue-700',
-    tag: 'Popular',
-    validity: 'Berlaku 30 hari setelah ditukar',
-  },
-  {
-    id: 2,
-    name: 'Voucher Rp25.000',
-    description: 'Nikmati potongan langsung sebesar Rp25.000.',
-    points: 500,
-    category: 'Voucher',
-    icon: Wallet,
-    color: 'bg-emerald-50 text-emerald-700',
-    tag: 'Best Value',
-    validity: 'Berlaku 30 hari setelah ditukar',
-  },
-  {
-    id: 3,
-    name: 'Free Signature Drink',
-    description: 'Satu minuman signature gratis dari BIRONA.',
-    points: 750,
-    category: 'Menu Gratis',
-    icon: Gift,
-    color: 'bg-amber-50 text-amber-700',
-    tag: 'Favorite',
-    validity: 'Berlaku 30 hari setelah ditukar',
-  },
-  {
-    id: 4,
-    name: 'Exclusive Member Gift',
-    description: 'Hadiah eksklusif khusus untuk member setia.',
-    points: 1000,
-    category: 'Exclusive',
-    icon: Crown,
-    color: 'bg-purple-50 text-purple-700',
-    tag: 'Exclusive',
-    validity: 'Sesuai periode program reward',
-  },
-  {
-    id: 5,
-    name: 'Voucher Diskon 20%',
-    description: 'Diskon spesial untuk transaksi berikutnya.',
-    points: 1500,
-    category: 'Voucher',
-    icon: TicketPercent,
-    color: 'bg-rose-50 text-rose-700',
-    tag: 'Special',
-    validity: 'Berlaku 30 hari setelah ditukar',
-  },
-  {
-    id: 6,
-    name: 'Premium Dining Experience',
-    description: 'Pengalaman makan spesial dengan benefit eksklusif.',
-    points: 2500,
-    category: 'Exclusive',
-    icon: Sparkles,
-    color: 'bg-indigo-50 text-indigo-700',
-    tag: 'Premium',
-    validity: 'Sesuai jadwal program reward',
-  },
+const rewardIcons = {
+  percent: TicketPercent,
+  fixed: Wallet,
+  free_item: Gift,
+  exclusive: Crown,
+}
+
+const rewardColors = [
+  'bg-blue-50 text-blue-700',
+  'bg-emerald-50 text-emerald-700',
+  'bg-amber-50 text-amber-700',
+  'bg-purple-50 text-purple-700',
+  'bg-rose-50 text-rose-700',
+  'bg-indigo-50 text-indigo-700',
 ]
+
+// Katalog reward berasal dari voucher backend (bukan data demo).
+function toReward(voucher, index) {
+  const isVoucher = voucher.type === 'percent' || voucher.type === 'fixed'
+
+  return {
+    id: voucher.id,
+    name: voucher.name,
+    description: voucher.description || 'Reward eksklusif BIRONA.',
+    points: Number(voucher.points_cost) || 0,
+    category: isVoucher
+      ? 'Voucher'
+      : voucher.type === 'free_item'
+        ? 'Menu Gratis'
+        : 'Exclusive',
+    icon: rewardIcons[voucher.type] || Sparkles,
+    color: rewardColors[index % rewardColors.length],
+    tag: `${voucher.min_tier || 'Bronze'} Member`,
+    minTier: voucher.min_tier || 'Bronze',
+    validity: voucher.validity_days
+      ? `Berlaku ${voucher.validity_days} hari setelah ditukar`
+      : 'Sesuai periode program reward',
+    canRedeem: Boolean(voucher.can_redeem),
+    tierEligible: voucher.tier_eligible !== false,
+    pointsEnough: voucher.points_enough !== false,
+  }
+}
 
 const tiers = [
   {
@@ -117,7 +92,7 @@ const tiers = [
   {
     name: 'Gold',
     minimum: 2500,
-    color: '#d7b56d',
+    color: '#c7c2f4',
     benefits: [
       'Semua benefit Silver',
       'Bonus poin transaksi',
@@ -171,7 +146,7 @@ function getTierName(value) {
 
 function RewardCard({ reward, memberPoints, onRedeem, index }) {
   const Icon = reward.icon
-  const canRedeem = memberPoints >= reward.points
+  const canRedeem = reward.canRedeem ?? memberPoints >= reward.points
 
   return (
     <motion.article
@@ -182,14 +157,14 @@ function RewardCard({ reward, memberPoints, onRedeem, index }) {
       className="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg"
     >
       <div className="relative flex h-36 items-center justify-center overflow-hidden bg-[#f5f6f8]">
-        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full border border-[#d7b56d]/20" />
-        <div className="absolute -bottom-12 -left-6 h-32 w-32 rounded-full border border-[#d7b56d]/20" />
+        <div className="absolute -right-8 -top-8 h-32 w-32 rounded-full border border-[#c7c2f4]/20" />
+        <div className="absolute -bottom-12 -left-6 h-32 w-32 rounded-full border border-[#c7c2f4]/20" />
 
         <div className={`relative flex h-16 w-16 items-center justify-center rounded-2xl ${reward.color} shadow-sm transition duration-300 group-hover:scale-110`}>
           <Icon size={30} strokeWidth={1.7} />
         </div>
 
-        <span className="absolute left-4 top-4 rounded-md bg-white/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#a47e37] shadow-sm">
+        <span className="absolute left-4 top-4 rounded-md bg-white/90 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-[#40369d] shadow-sm">
           {reward.tag}
         </span>
       </div>
@@ -199,13 +174,13 @@ function RewardCard({ reward, memberPoints, onRedeem, index }) {
           <span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">
             {reward.category}
           </span>
-          <span className="flex items-center gap-1 text-[10px] font-bold text-[#b18c45]">
+          <span className="flex items-center gap-1 text-[10px] font-bold text-[#40369d]">
             <Star size={11} fill="currentColor" />
             Reward
           </span>
         </div>
 
-        <h3 className="mt-3 text-sm font-bold text-[#102b50]">
+        <h3 className="mt-3 text-sm font-bold text-[#1d1d47]">
           {reward.name}
         </h3>
 
@@ -216,8 +191,8 @@ function RewardCard({ reward, memberPoints, onRedeem, index }) {
         <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
           <div>
             <p className="text-[9px] text-slate-400">Biaya penukaran</p>
-            <p className="mt-1 text-sm font-extrabold text-[#102b50]">
-              {formatPoints(reward.points)} <span className="text-[10px] font-semibold text-[#b18c45]">Poin</span>
+            <p className="mt-1 text-sm font-extrabold text-[#1d1d47]">
+              {formatPoints(reward.points)} <span className="text-[10px] font-semibold text-[#40369d]">Poin</span>
             </p>
           </div>
 
@@ -227,18 +202,20 @@ function RewardCard({ reward, memberPoints, onRedeem, index }) {
             disabled={!canRedeem}
             className={`flex h-9 items-center gap-1.5 rounded-lg px-3 text-[10px] font-bold transition ${
               canRedeem
-                ? 'bg-[#102b50] text-white hover:bg-[#1b416f]'
+                ? 'bg-[#1d1d47] text-white hover:bg-[#1b416f]'
                 : 'cursor-not-allowed bg-slate-100 text-slate-400'
             }`}
           >
-            {canRedeem ? 'Tukar' : <><LockKeyhole size={12} /> Kurang Poin</>}
+            {canRedeem ? 'Tukar' : <><LockKeyhole size={12} /> {reward.tierEligible === false ? 'Tier Kurang' : 'Kurang Poin'}</>}
             {canRedeem && <ChevronRight size={13} />}
           </button>
         </div>
 
         {!canRedeem && (
           <p className="mt-2 text-[9px] text-slate-400">
-            Kurang {formatPoints(reward.points - memberPoints)} poin lagi
+            {reward.tierEligible === false
+              ? `Butuh tier ${reward.minTier} untuk menukar reward ini`
+              : `Kurang ${formatPoints(reward.points - memberPoints)} poin lagi`}
           </p>
         )}
       </div>
@@ -282,10 +259,10 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#b18c45]">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#40369d]">
               Reward Redemption
             </p>
-            <h3 className="mt-1 text-base font-bold text-[#102b50]">
+            <h3 className="mt-1 text-base font-bold text-[#1d1d47]">
               {confirmed ? 'Penukaran Berhasil' : 'Konfirmasi Penukaran'}
             </h3>
           </div>
@@ -305,7 +282,7 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                 <CheckCircle2 size={34} />
               </div>
-              <h4 className="mt-5 text-lg font-bold text-[#102b50]">
+              <h4 className="mt-5 text-lg font-bold text-[#1d1d47]">
                 Reward berhasil ditukar!
               </h4>
               <p className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -314,7 +291,7 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
               <button
                 type="button"
                 onClick={onClose}
-                className="mt-6 h-11 w-full rounded-xl bg-[#102b50] text-xs font-bold text-white hover:bg-[#1b416f]"
+                className="mt-6 h-11 w-full rounded-xl bg-[#1d1d47] text-xs font-bold text-white hover:bg-[#1b416f]"
               >
                 Selesai
               </button>
@@ -323,11 +300,11 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
             <>
               <div className="rounded-xl bg-slate-50 p-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d7b56d]/15 text-[#a47e37]">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#c7c2f4]/15 text-[#40369d]">
                     <Gift size={23} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-[#102b50]">
+                    <p className="text-xs font-bold text-[#1d1d47]">
                       {reward.name}
                     </p>
                     <p className="mt-1 text-[10px] text-slate-400">
@@ -344,7 +321,7 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
               <div className="mt-5 space-y-3">
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-500">Poin saat ini</span>
-                  <span className="font-bold text-[#102b50]">
+                  <span className="font-bold text-[#1d1d47]">
                     {formatPoints(memberPoints)} Poin
                   </span>
                 </div>
@@ -356,7 +333,7 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
                 </div>
                 <div className="border-t border-dashed border-slate-200 pt-3">
                   <div className="flex justify-between">
-                    <span className="text-xs font-bold text-[#102b50]">
+                    <span className="text-xs font-bold text-[#1d1d47]">
                       Sisa poin
                     </span>
                     <span className="text-sm font-extrabold text-emerald-600">
@@ -392,7 +369,7 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
                   type="button"
                   onClick={handleConfirm}
                   disabled={isSubmitting}
-                  className="h-11 flex-1 rounded-xl bg-[#102b50] text-xs font-bold text-white hover:bg-[#1b416f] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="h-11 flex-1 rounded-xl bg-[#1d1d47] text-xs font-bold text-white hover:bg-[#1b416f] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isSubmitting ? 'Memproses...' : 'Konfirmasi Tukar'}
                 </button>
@@ -407,6 +384,7 @@ function RedeemModal({ reward, memberPoints, onClose, onConfirm }) {
 
 export default function MemberBenefits() {
   const [member, setMember] = useState(getMember)
+  const [catalog, setCatalog] = useState([])
   const [activeCategory, setActiveCategory] = useState('Semua')
   const [selectedReward, setSelectedReward] = useState(null)
   const [redeemedRewards, setRedeemedRewards] = useState([])
@@ -422,29 +400,27 @@ export default function MemberBenefits() {
   useEffect(() => {
     let active = true
 
-    Promise.all([getMe(), getMyVouchers().catch(() => [])])
-      .then(([latestMember, vouchers]) => {
+    Promise.all([
+      getMe(),
+      getVoucherCatalog().catch(() => []),
+      getMyVouchers().catch(() => []),
+    ])
+      .then(([latestMember, catalogData, vouchers]) => {
         if (!active) return
 
         setMember(latestMember)
         updateCachedMember(latestMember)
+        setCatalog(catalogData.map(toReward))
 
-        const mappedVouchers = vouchers.map((voucher) => {
-          const reward = rewards.find(
-            (item) => item.name === voucher.name
-          )
-
-          return {
-            ...(reward || {}),
-            id: voucher.id,
-            name: voucher.name,
-            description: voucher.description,
-            code: voucher.code,
-            redeemedAt: new Date(
-              voucher.redeemed_at
-            ).toLocaleDateString('id-ID'),
-          }
-        })
+        const mappedVouchers = vouchers.map((voucher) => ({
+          id: voucher.id,
+          name: voucher.name,
+          description: voucher.description,
+          code: voucher.code,
+          redeemedAt: voucher.redeemed_at
+            ? new Date(voucher.redeemed_at).toLocaleDateString('id-ID')
+            : '-',
+        }))
 
         setRedeemedRewards(mappedVouchers)
       })
@@ -482,22 +458,26 @@ export default function MemberBenefits() {
         )
     : 100
 
-  const filteredRewards = rewards.filter(
+  const filteredRewards = catalog.filter(
     (reward) =>
       activeCategory === 'Semua' || reward.category === activeCategory
   )
 
   const handleRedeem = (reward) => {
-    if (memberPoints < reward.points) return
+    if (!(reward.canRedeem ?? memberPoints >= reward.points)) return
     setSelectedReward(reward)
   }
 
   const handleConfirmRedeem = async (reward) => {
     const result = await redeemVoucher(reward.id)
-    const latestMember = await getMe()
+    const [latestMember, latestCatalog] = await Promise.all([
+      getMe(),
+      getVoucherCatalog().catch(() => []),
+    ])
 
     setMember(latestMember)
     updateCachedMember(latestMember)
+    setCatalog(latestCatalog.map(toReward))
 
     setRedeemedRewards((previous) => {
       if (previous.some((item) => item.code === result.code)) {
@@ -525,10 +505,10 @@ export default function MemberBenefits() {
         className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
       >
         <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#b18c45]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#40369d]">
             Membership Experience
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#102b50] sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-[#1d1d47] sm:text-3xl">
             Benefit & Rewards
           </h1>
           <p className="mt-2 text-sm text-slate-500">
@@ -536,8 +516,8 @@ export default function MemberBenefits() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start rounded-xl border border-[#d7b56d]/30 bg-[#d7b56d]/10 px-4 py-3 sm:self-auto">
-          <Crown size={17} className="text-[#a47e37]" />
+        <div className="flex items-center gap-2 self-start rounded-xl border border-[#c7c2f4]/30 bg-[#c7c2f4]/10 px-4 py-3 sm:self-auto">
+          <Crown size={17} className="text-[#40369d]" />
           <span className="text-xs font-bold text-[#8d692c]">
             {currentTier.name} Member
           </span>
@@ -549,11 +529,11 @@ export default function MemberBenefits() {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="relative overflow-hidden rounded-2xl bg-[#102b50] p-6 text-white shadow-xl sm:p-8"
+        className="relative overflow-hidden rounded-2xl bg-[#1d1d47] p-6 text-white shadow-xl sm:p-8"
       >
         <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/10" />
         <div className="absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/10" />
-        <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-[#d7b56d]/10 blur-3xl" />
+        <div className="absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-[#c7c2f4]/10 blur-3xl" />
 
         <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
           <div>
@@ -592,7 +572,7 @@ export default function MemberBenefits() {
                   {currentTier.name}
                 </h3>
               </div>
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d7b56d]/15 text-[#e5c782]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#c7c2f4]/15 text-[#e5c782]">
                 <Crown size={25} />
               </div>
             </div>
@@ -613,7 +593,7 @@ export default function MemberBenefits() {
                     initial={{ width: 0 }}
                     animate={{ width: `${tierProgress}%` }}
                     transition={{ duration: 0.8 }}
-                    className="h-full rounded-full bg-[#d7b56d]"
+                    className="h-full rounded-full bg-[#c7c2f4]"
                   />
                 </div>
 
@@ -634,10 +614,10 @@ export default function MemberBenefits() {
       {/* Tier Benefits */}
       <section>
         <div className="mb-5">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-[#b18c45]">
+          <p className="text-[10px] font-bold uppercase tracking-widest text-[#40369d]">
             Membership Program
           </p>
-          <h2 className="mt-1 text-lg font-bold text-[#102b50]">
+          <h2 className="mt-1 text-lg font-bold text-[#1d1d47]">
             Level Membership
           </h2>
           <p className="mt-1 text-xs text-slate-500">
@@ -659,7 +639,7 @@ export default function MemberBenefits() {
                 transition={{ delay: index * 0.06 }}
                 className={`rounded-2xl border bg-white p-5 shadow-sm transition ${
                   isCurrent
-                    ? 'border-[#d7b56d] ring-1 ring-[#d7b56d]/30'
+                    ? 'border-[#c7c2f4] ring-1 ring-[#c7c2f4]/30'
                     : 'border-slate-200/80'
                 }`}
               >
@@ -675,7 +655,7 @@ export default function MemberBenefits() {
                   </div>
 
                   {isCurrent && (
-                    <span className="rounded-md bg-[#d7b56d]/15 px-2 py-1 text-[9px] font-bold text-[#8d692c]">
+                    <span className="rounded-md bg-[#c7c2f4]/15 px-2 py-1 text-[9px] font-bold text-[#8d692c]">
                       CURRENT
                     </span>
                   )}
@@ -689,7 +669,7 @@ export default function MemberBenefits() {
                   )}
                 </div>
 
-                <h3 className="mt-4 text-base font-extrabold text-[#102b50]">
+                <h3 className="mt-4 text-base font-extrabold text-[#1d1d47]">
                   {tier.name}
                 </h3>
                 <p className="mt-1 text-[10px] text-slate-400">
@@ -719,10 +699,10 @@ export default function MemberBenefits() {
       <section>
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-[#b18c45]">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#40369d]">
               Exclusive Collection
             </p>
-            <h2 className="mt-1 text-lg font-bold text-[#102b50]">
+            <h2 className="mt-1 text-lg font-bold text-[#1d1d47]">
               Katalog Reward
             </h2>
             <p className="mt-1 text-xs text-slate-500">
@@ -738,8 +718,8 @@ export default function MemberBenefits() {
                 onClick={() => setActiveCategory(category)}
                 className={`rounded-lg px-3.5 py-2.5 text-[10px] font-bold transition ${
                   activeCategory === category
-                    ? 'bg-[#102b50] text-white'
-                    : 'border border-slate-200 bg-white text-slate-500 hover:border-[#d7b56d]'
+                    ? 'bg-[#1d1d47] text-white'
+                    : 'border border-slate-200 bg-white text-slate-500 hover:border-[#c7c2f4]'
                 }`}
               >
                 {category}
@@ -753,6 +733,20 @@ export default function MemberBenefits() {
           className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
         >
           <AnimatePresence mode="popLayout">
+            {filteredRewards.length === 0 && (
+              <div className="col-span-full rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-12 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                  <Gift size={23} />
+                </div>
+                <p className="mt-3 text-xs font-bold text-[#1d1d47]">
+                  Belum ada reward tersedia
+                </p>
+                <p className="mt-1 text-[10px] text-slate-400">
+                  Katalog reward akan tampil di sini setelah ditambahkan.
+                </p>
+              </div>
+            )}
+
             {filteredRewards.map((reward, index) => (
               <RewardCard
                 key={reward.id}
@@ -770,7 +764,7 @@ export default function MemberBenefits() {
       <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
         <div className="flex flex-col justify-between gap-2 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:px-6">
           <div>
-            <h2 className="text-sm font-bold text-[#102b50]">
+            <h2 className="text-sm font-bold text-[#1d1d47]">
               Reward Saya
             </h2>
             <p className="mt-1 text-[10px] text-slate-400">
@@ -794,7 +788,7 @@ export default function MemberBenefits() {
                     <Gift size={19} />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-[#102b50]">
+                    <p className="text-xs font-bold text-[#1d1d47]">
                       {reward.name}
                     </p>
                     <p className="mt-1 text-[10px] text-slate-400">
@@ -815,7 +809,7 @@ export default function MemberBenefits() {
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
               <Gift size={23} />
             </div>
-            <p className="mt-3 text-xs font-bold text-[#102b50]">
+            <p className="mt-3 text-xs font-bold text-[#1d1d47]">
               Belum ada reward
             </p>
             <p className="mt-1 text-[10px] text-slate-400">

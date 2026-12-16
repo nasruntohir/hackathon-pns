@@ -21,14 +21,6 @@ const attendanceLimiter = buildLimiter({
     "Terlalu banyak permintaan absensi. Tunggu sebentar lalu coba lagi.",
 });
 
-const deviceRegistrationLimiter = buildLimiter({
-  windowMs: 60 * 60 * 1000,
-  limit: 10,
-  message:
-    "Terlalu banyak percobaan pendaftaran perangkat. Hubungi manager.",
-});
-
 module.exports = {
   attendanceLimiter,
-  deviceRegistrationLimiter,
 };

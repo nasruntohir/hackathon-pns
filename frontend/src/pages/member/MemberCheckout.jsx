@@ -25,10 +25,11 @@ import {
   ORDER_TYPES,
   PAYMENT_METHODS,
   getCart,
-  getCartTotal,
-  createOrder,
+  clearCart,
   formatCurrency,
 } from '../../utils/ordering'
+import { placeOrder } from '../service/orderService'
+import { getErrorMessage } from '../service/api'
 
 export default function MemberCheckout() {
   const navigate = useNavigate()
@@ -99,35 +100,50 @@ export default function MemberCheckout() {
     setShowConfirmation(true)
   }
 
-  const handleSubmitOrder = () => {
+  const handleSubmitOrder = async () => {
     if (isSubmitting) return
+
+    if (cart.some((item) => !item.productId)) {
+      setShowConfirmation(false)
+      setError(
+        'Keranjang berisi menu lama yang tidak dikenal. Hapus lalu tambahkan ulang dari halaman Menu Online.'
+      )
+      return
+    }
 
     setIsSubmitting(true)
     setError('')
 
-    const result = createOrder({
-      orderType,
-      payment,
-      tableNumber: isDineIn ? tableNumber.trim() : '',
-      branch: 'BIRONA',
-      notes: notes.trim(),
-    })
+    try {
+      const order = await placeOrder({
+        items: cart.map((item) => ({
+          menu_id: item.productId,
+          qty: item.quantity,
+        })),
+        notes: notes.trim() || undefined,
+        table_number: isDineIn ? tableNumber.trim() : undefined,
+        order_type: isDineIn ? 'dine_in' : 'takeaway',
+        payment_method: payment === PAYMENT_METHODS.qris ? 'qris' : 'cash',
+      })
 
-    setIsSubmitting(false)
+      const orderedItems = cart
+      clearCart()
+      setCart([])
 
-    if (!result.success) {
+      navigate('/member/order-success', {
+        replace: true,
+        state: {
+          order,
+          items: orderedItems,
+        },
+      })
+    } catch (submitError) {
       setShowConfirmation(false)
-      setError(result.message || 'Pesanan gagal dibuat. Silakan coba lagi.')
+      setError(getErrorMessage(submitError))
       setCart(getCart())
-      return
+    } finally {
+      setIsSubmitting(false)
     }
-
-    navigate('/member/order-success', {
-      replace: true,
-      state: {
-        order: result.order,
-      },
-    })
   }
 
   if (!cart.length) {
@@ -138,7 +154,7 @@ export default function MemberCheckout() {
             <ShoppingBag size={28} />
           </div>
 
-          <h2 className="mt-5 text-lg font-bold text-[#183454]">
+          <h2 className="mt-5 text-lg font-bold text-[#25245f]">
             Belum Ada Pesanan
           </h2>
 
@@ -148,7 +164,7 @@ export default function MemberCheckout() {
 
           <Link
             to="/member/menu"
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#102b50] px-5 py-3 text-[11px] font-bold text-white transition hover:bg-[#24466f]"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#1d1d47] px-5 py-3 text-[11px] font-bold text-white transition hover:bg-[#342a91]"
           >
             Kembali ke Menu
             <ArrowRight size={15} />
@@ -162,8 +178,8 @@ export default function MemberCheckout() {
     <div className="mx-auto max-w-[1250px] space-y-6 pb-10">
 
       {/* Header */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#102b50] px-6 py-8 text-white shadow-xl shadow-[#102b50]/10 md:px-9">
-        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#d6bd83]/15 blur-3xl" />
+      <section className="relative overflow-hidden rounded-[24px] bg-[#1d1d47] px-6 py-8 text-white shadow-xl shadow-[#1d1d47]/10 md:px-9">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
 
         <div className="relative z-10">
           <Link
@@ -175,7 +191,7 @@ export default function MemberCheckout() {
           </Link>
 
           <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d6bd83] text-[#102b50]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
               <ClipboardList size={23} />
             </div>
 
@@ -207,13 +223,13 @@ export default function MemberCheckout() {
           </span>
         </div>
 
-        <div className="h-px w-8 bg-[#d6bd83]" />
+        <div className="h-px w-8 bg-[#c7c2f4]" />
 
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#102b50] text-[11px] font-bold text-white">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#1d1d47] text-[11px] font-bold text-white">
             2
           </span>
-          <span className="text-[10px] font-bold text-[#183454]">
+          <span className="text-[10px] font-bold text-[#25245f]">
             Checkout
           </span>
         </div>
@@ -238,12 +254,12 @@ export default function MemberCheckout() {
           {/* Order Type */}
           <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-5 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d6bd83]/15 text-[#a17c38]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c7c2f4]/15 text-[#40369d]">
                 <UtensilsCrossed size={19} />
               </div>
 
               <div>
-                <h2 className="text-sm font-bold text-[#183454]">
+                <h2 className="text-sm font-bold text-[#25245f]">
                   Metode Pesanan
                 </h2>
                 <p className="mt-0.5 text-[10px] text-slate-400">
@@ -261,19 +277,19 @@ export default function MemberCheckout() {
                 }}
                 className={`relative rounded-xl border p-4 text-left transition ${
                   isDineIn
-                    ? 'border-[#b89a5a] bg-[#d6bd83]/10'
+                    ? 'border-[#4f46c8] bg-[#c7c2f4]/10'
                     : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
                 {isDineIn && (
-                  <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[#a98846] text-white">
+                  <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[#4f46c8] text-white">
                     <Check size={12} />
                   </span>
                 )}
 
-                <UtensilsCrossed size={22} className={isDineIn ? 'text-[#a17c38]' : 'text-slate-400'} />
+                <UtensilsCrossed size={22} className={isDineIn ? 'text-[#40369d]' : 'text-slate-400'} />
 
-                <h3 className="mt-3 text-[12px] font-bold text-[#183454]">
+                <h3 className="mt-3 text-[12px] font-bold text-[#25245f]">
                   Dine In
                 </h3>
 
@@ -291,19 +307,19 @@ export default function MemberCheckout() {
                 }}
                 className={`relative rounded-xl border p-4 text-left transition ${
                   !isDineIn
-                    ? 'border-[#b89a5a] bg-[#d6bd83]/10'
+                    ? 'border-[#4f46c8] bg-[#c7c2f4]/10'
                     : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
                 {!isDineIn && (
-                  <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[#a98846] text-white">
+                  <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-[#4f46c8] text-white">
                     <Check size={12} />
                   </span>
                 )}
 
-                <Package size={22} className={!isDineIn ? 'text-[#a17c38]' : 'text-slate-400'} />
+                <Package size={22} className={!isDineIn ? 'text-[#40369d]' : 'text-slate-400'} />
 
-                <h3 className="mt-3 text-[12px] font-bold text-[#183454]">
+                <h3 className="mt-3 text-[12px] font-bold text-[#25245f]">
                   Take Away
                 </h3>
 
@@ -322,7 +338,7 @@ export default function MemberCheckout() {
                   className="overflow-hidden"
                 >
                   <div className="mt-5 border-t border-slate-100 pt-5">
-                    <label className="mb-2 block text-[11px] font-bold text-[#183454]">
+                    <label className="mb-2 block text-[11px] font-bold text-[#25245f]">
                       Nomor Meja <span className="text-red-500">*</span>
                     </label>
 
@@ -341,7 +357,7 @@ export default function MemberCheckout() {
                         }}
                         placeholder="Contoh: A01"
                         maxLength={10}
-                        className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-[12px] outline-none transition focus:border-[#b89a5a] focus:bg-white"
+                        className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-[12px] outline-none transition focus:border-[#4f46c8] focus:bg-white"
                       />
                     </div>
 
@@ -357,12 +373,12 @@ export default function MemberCheckout() {
           {/* Payment */}
           <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
             <div className="mb-5 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d6bd83]/15 text-[#a17c38]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c7c2f4]/15 text-[#40369d]">
                 <CreditCard size={19} />
               </div>
 
               <div>
-                <h2 className="text-sm font-bold text-[#183454]">
+                <h2 className="text-sm font-bold text-[#25245f]">
                   Metode Pembayaran
                 </h2>
                 <p className="mt-0.5 text-[10px] text-slate-400">
@@ -377,20 +393,20 @@ export default function MemberCheckout() {
                 onClick={() => setPayment(PAYMENT_METHODS.cash)}
                 className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition ${
                   payment === PAYMENT_METHODS.cash
-                    ? 'border-[#b89a5a] bg-[#d6bd83]/10'
+                    ? 'border-[#4f46c8] bg-[#c7c2f4]/10'
                     : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
                 <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
                   payment === PAYMENT_METHODS.cash
-                    ? 'bg-[#d6bd83] text-[#102b50]'
+                    ? 'bg-[#c7c2f4] text-[#1d1d47]'
                     : 'bg-slate-100 text-slate-500'
                 }`}>
                   <Banknote size={21} />
                 </div>
 
                 <div className="flex-1">
-                  <h3 className="text-[12px] font-bold text-[#183454]">
+                  <h3 className="text-[12px] font-bold text-[#25245f]">
                     Cash
                   </h3>
                   <p className="mt-1 text-[10px] text-slate-400">
@@ -400,7 +416,7 @@ export default function MemberCheckout() {
 
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${
                   payment === PAYMENT_METHODS.cash
-                    ? 'border-[#a98846] bg-[#a98846] text-white'
+                    ? 'border-[#4f46c8] bg-[#4f46c8] text-white'
                     : 'border-slate-300'
                 }`}>
                   {payment === PAYMENT_METHODS.cash && <Check size={12} />}
@@ -412,20 +428,20 @@ export default function MemberCheckout() {
                 onClick={() => setPayment(PAYMENT_METHODS.qris)}
                 className={`flex w-full items-center gap-4 rounded-xl border p-4 text-left transition ${
                   payment === PAYMENT_METHODS.qris
-                    ? 'border-[#b89a5a] bg-[#d6bd83]/10'
+                    ? 'border-[#4f46c8] bg-[#c7c2f4]/10'
                     : 'border-slate-200 hover:border-slate-300'
                 }`}
               >
                 <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${
                   payment === PAYMENT_METHODS.qris
-                    ? 'bg-[#d6bd83] text-[#102b50]'
+                    ? 'bg-[#c7c2f4] text-[#1d1d47]'
                     : 'bg-slate-100 text-slate-500'
                 }`}>
                   <QrCode size={21} />
                 </div>
 
                 <div className="flex-1">
-                  <h3 className="text-[12px] font-bold text-[#183454]">
+                  <h3 className="text-[12px] font-bold text-[#25245f]">
                     QRIS
                   </h3>
                   <p className="mt-1 text-[10px] text-slate-400">
@@ -435,7 +451,7 @@ export default function MemberCheckout() {
 
                 <span className={`flex h-5 w-5 items-center justify-center rounded-full border ${
                   payment === PAYMENT_METHODS.qris
-                    ? 'border-[#a98846] bg-[#a98846] text-white'
+                    ? 'border-[#4f46c8] bg-[#4f46c8] text-white'
                     : 'border-slate-300'
                 }`}>
                   {payment === PAYMENT_METHODS.qris && <Check size={12} />}
@@ -457,7 +473,7 @@ export default function MemberCheckout() {
 
           {/* Notes */}
           <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-sm font-bold text-[#183454]">
+            <h2 className="text-sm font-bold text-[#25245f]">
               Catatan Tambahan
             </h2>
 
@@ -471,7 +487,7 @@ export default function MemberCheckout() {
               rows={3}
               maxLength={200}
               placeholder="Contoh: Mohon siapkan pesanan secara bersamaan..."
-              className="mt-4 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] outline-none transition focus:border-[#b89a5a] focus:bg-white"
+              className="mt-4 w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] outline-none transition focus:border-[#4f46c8] focus:bg-white"
             />
 
             <p className="mt-1 text-right text-[9px] text-slate-400">
@@ -496,7 +512,7 @@ export default function MemberCheckout() {
         {/* Summary */}
         <aside className="space-y-4 lg:sticky lg:top-6">
           <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-            <h2 className="text-sm font-bold text-[#183454]">
+            <h2 className="text-sm font-bold text-[#25245f]">
               Ringkasan Pesanan
             </h2>
 
@@ -514,13 +530,13 @@ export default function MemberCheckout() {
                       className="h-full w-full object-cover"
                     />
 
-                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#102b50] px-1 text-[9px] font-bold text-white">
+                    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1d1d47] px-1 text-[9px] font-bold text-white">
                       {item.quantity}
                     </span>
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <h3 className="line-clamp-1 text-[11px] font-bold text-[#183454]">
+                    <h3 className="line-clamp-1 text-[11px] font-bold text-[#25245f]">
                       {item.name}
                     </h3>
 
@@ -530,7 +546,7 @@ export default function MemberCheckout() {
                       </p>
                     )}
 
-                    <p className="mt-1 text-[10px] font-bold text-[#a17c38]">
+                    <p className="mt-1 text-[10px] font-bold text-[#40369d]">
                       {formatCurrency(item.price * item.quantity)}
                     </p>
                   </div>
@@ -555,10 +571,10 @@ export default function MemberCheckout() {
             </div>
 
             <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
-              <span className="text-[12px] font-bold text-[#183454]">
+              <span className="text-[12px] font-bold text-[#25245f]">
                 Total
               </span>
-              <span className="text-xl font-extrabold text-[#a17c38]">
+              <span className="text-xl font-extrabold text-[#40369d]">
                 {formatCurrency(subtotal)}
               </span>
             </div>
@@ -567,7 +583,7 @@ export default function MemberCheckout() {
               type="button"
               onClick={handleConfirmOrder}
               disabled={isSubmitting || !cart.length}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] py-3.5 text-[12px] font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#24466f] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] py-3.5 text-[12px] font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#342a91] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Konfirmasi Pesanan
               <ArrowRight size={16} />
@@ -579,11 +595,11 @@ export default function MemberCheckout() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[#d6bd83]/20 bg-[#d6bd83]/10 p-4">
+          <section className="rounded-2xl border border-[#c7c2f4]/20 bg-[#c7c2f4]/10 p-4">
             <div className="flex items-start gap-3">
-              <Clock size={17} className="mt-0.5 text-[#a17c38]" />
+              <Clock size={17} className="mt-0.5 text-[#40369d]" />
               <div>
-                <h3 className="text-[11px] font-bold text-[#183454]">
+                <h3 className="text-[11px] font-bold text-[#25245f]">
                   Proses Pemesanan
                 </h3>
                 <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
@@ -603,7 +619,7 @@ export default function MemberCheckout() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#081a30]/60 p-5 backdrop-blur-sm"
+            className="fixed inset-0 z-[120] flex items-center justify-center bg-[#0e0a3a]/60 p-5 backdrop-blur-sm"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget && !isSubmitting) {
                 setShowConfirmation(false)
@@ -616,11 +632,11 @@ export default function MemberCheckout() {
               exit={{ opacity: 0, y: 20, scale: 0.96 }}
               className="w-full max-w-[420px] rounded-[24px] bg-white p-6 shadow-2xl"
             >
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#d6bd83]/20 text-[#a17c38]">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#c7c2f4]/20 text-[#40369d]">
                 <ClipboardList size={25} />
               </div>
 
-              <h2 className="mt-5 text-center text-lg font-bold text-[#183454]">
+              <h2 className="mt-5 text-center text-lg font-bold text-[#25245f]">
                 Konfirmasi Pesanan?
               </h2>
 
@@ -632,7 +648,7 @@ export default function MemberCheckout() {
               <div className="my-5 space-y-3 rounded-xl bg-slate-50 p-4">
                 <div className="flex justify-between text-[11px]">
                   <span className="text-slate-500">Metode Pesanan</span>
-                  <span className="font-bold text-[#183454]">
+                  <span className="font-bold text-[#25245f]">
                     {orderType}
                   </span>
                 </div>
@@ -640,7 +656,7 @@ export default function MemberCheckout() {
                 {isDineIn && (
                   <div className="flex justify-between text-[11px]">
                     <span className="text-slate-500">Nomor Meja</span>
-                    <span className="font-bold text-[#183454]">
+                    <span className="font-bold text-[#25245f]">
                       {tableNumber}
                     </span>
                   </div>
@@ -648,14 +664,14 @@ export default function MemberCheckout() {
 
                 <div className="flex justify-between text-[11px]">
                   <span className="text-slate-500">Pembayaran</span>
-                  <span className="font-bold text-[#183454]">
+                  <span className="font-bold text-[#25245f]">
                     {payment}
                   </span>
                 </div>
 
                 <div className="flex justify-between border-t border-slate-200 pt-3 text-[12px]">
-                  <span className="font-bold text-[#183454]">Total</span>
-                  <span className="font-extrabold text-[#a17c38]">
+                  <span className="font-bold text-[#25245f]">Total</span>
+                  <span className="font-extrabold text-[#40369d]">
                     {formatCurrency(subtotal)}
                   </span>
                 </div>
@@ -675,7 +691,7 @@ export default function MemberCheckout() {
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleSubmitOrder}
-                  className="flex-1 rounded-xl bg-[#102b50] py-3 text-[11px] font-bold text-white transition hover:bg-[#24466f] disabled:opacity-60"
+                  className="flex-1 rounded-xl bg-[#1d1d47] py-3 text-[11px] font-bold text-white transition hover:bg-[#342a91] disabled:opacity-60"
                 >
                   {isSubmitting ? (
                     <span className="flex items-center justify-center gap-2">

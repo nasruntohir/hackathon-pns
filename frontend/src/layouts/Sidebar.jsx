@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'motion/react'
+import { motion } from 'motion/react'
 import {
   Archive,
   ArrowLeft,
@@ -9,18 +9,23 @@ import {
   ChartColumn,
   Clipboard,
   ClipboardList,
-  Headset,
   LayoutDashboard,
   LogOut,
+  QrCode,
+  Radar,
   ShoppingCart,
   SquarePen,
+  UtensilsCrossed,
+  Gift,
   UserPlus,
   UserRound,
   Users,
+  Wallet,
   X,
 } from 'lucide-react'
 import { LogoMark } from '../pages/auth/AuthParts'
 import { logout } from '../pages/auth/birona-auth'
+import { clearSession, getCachedMember } from '../pages/service/memberService'
 
 const managerMenu = [
   { label: 'Dashboard', path: '/manager', icon: LayoutDashboard },
@@ -33,6 +38,7 @@ const managerMenu = [
   { label: 'Manajemen Menu', path: '/manager/menu', icon: ShoppingCart },
   { label: 'Pesanan Online', path: '/manager/orders', icon: ClipboardList },
   { label: 'Laporan', path: '/manager/reports', icon: ChartColumn },
+  { label: 'Keuangan', path: '/manager/finance', icon: Wallet },
   { label: 'HPP', path: '/manager/hpp', icon: Calculator },
 ]
 
@@ -40,8 +46,21 @@ const employeeMenu = [
   { label: 'Dashboard', path: '/employee', icon: LayoutDashboard },
   { label: 'Absen', path: '/employee/attendance', icon: CalendarDays },
   { label: 'SOP', path: '/employee/sop', icon: Clipboard },
+  { label: 'Konfirmasi Pesanan', path: '/employee/orders', icon: ClipboardList },
+  { label: 'Manajemen Menu', path: '/employee/menu', icon: ShoppingCart },
   { label: 'Input Stok', path: '/employee/input-stock', icon: SquarePen },
   { label: 'Lihat Stok', path: '/employee/stock', icon: Archive },
+]
+
+const memberMenu = [
+  { label: 'Dashboard', path: '/member/dashboard', icon: LayoutDashboard },
+  { label: 'Menu Online', path: '/member/menu', icon: UtensilsCrossed },
+  { label: 'Keranjang', path: '/member/cart', icon: ShoppingCart },
+  { label: 'Riwayat Pesanan', path: '/member/orders', icon: ClipboardList },
+  { label: 'Lacak Pesanan', path: '/member/tracking', icon: Radar },
+  { label: 'Benefit & Reward', path: '/member/benefits', icon: Gift },
+  { label: 'Scan QR', path: '/member/scan', icon: QrCode },
+  { label: 'Profil Saya', path: '/member/profile', icon: UserRound },
 ]
 
 const glassBtn =
@@ -56,11 +75,24 @@ export default function Sidebar({
 }) {
   const navigate = useNavigate()
   const isManager = role === 'manager'
-  const menu = isManager ? managerMenu : employeeMenu
-  const roleLabel = isManager ? 'Manager' : 'Karyawan'
+  const isMember = role === 'member'
+  const menu = isManager ? managerMenu : isMember ? memberMenu : employeeMenu
+  const roleLabel = isManager ? 'Manager' : isMember ? 'Member' : 'Karyawan'
+  const workspaceLabel = isManager
+    ? 'Management Workspace'
+    : isMember
+      ? 'Member Workspace'
+      : 'Employee Workspace'
+  const member = isMember ? getCachedMember() : null
   const compact = collapsed && !mobile
 
   async function handleLogout() {
+    if (isMember) {
+      clearSession()
+      navigate('/member/login', { replace: true })
+      return
+    }
+
     await logout()
     navigate('/', { replace: true })
   }
@@ -110,9 +142,11 @@ export default function Sidebar({
                 <UserRound size={18} />
               </span>
               <div className="min-w-0">
-                <p className="truncate text-sm font-bold leading-tight">{roleLabel}</p>
+                <p className="truncate text-sm font-bold leading-tight">
+                  {isMember ? member?.name || 'Member BIRONA' : roleLabel}
+                </p>
                 <p className="truncate text-[10px] text-white/85">
-                  {isManager ? 'Management Workspace' : 'Employee Workspace'}
+                  {workspaceLabel}
                 </p>
               </div>
             </div>
@@ -135,7 +169,11 @@ export default function Sidebar({
               <li key={item.path}>
                 <NavLink
                   to={item.path}
-                  end={item.path === '/manager' || item.path === '/employee'}
+                  end={
+                    item.path === '/manager' ||
+                    item.path === '/employee' ||
+                    item.path === '/member/dashboard'
+                  }
                   onClick={() => mobile && onClose?.()}
                   title={compact ? item.label : undefined}
                   className="group block rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-white"
@@ -166,25 +204,6 @@ export default function Sidebar({
 
       {/* Bawah */}
       <div className="shrink-0 px-4 pb-4 pt-2">
-        <AnimatePresence initial={false}>
-          {!compact && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              className="overflow-hidden"
-            >
-              <div className="mb-2 flex items-center gap-3 rounded-xl border border-white/10 bg-gradient-to-r from-white/[0.04] to-white/[0.14] px-3 py-2.5 shadow-[0_3px_8px_rgba(0,0,0,0.25)]">
-                <Headset size={26} strokeWidth={1.6} className="shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold">Pusat Bantuan</p>
-                  <p className="text-[9px] leading-3 text-white/85">Butuh bantuan menggunakan sistem?</p>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
         <button
           type="button"
           onClick={handleLogout}
@@ -199,7 +218,9 @@ export default function Sidebar({
 
         {!compact && (
           <div className="mt-3 text-center">
-            <p className="text-[9px] font-medium tracking-wide">BIRONA MANAGEMENT SYSTEM</p>
+            <p className="text-[9px] font-medium tracking-wide">
+              {isMember ? 'BIRONA MEMBER SYSTEM' : 'BIRONA MANAGEMENT SYSTEM'}
+            </p>
             <p className="mt-0.5 text-[8px] text-white/80">Version 1.0.0</p>
           </div>
         )}

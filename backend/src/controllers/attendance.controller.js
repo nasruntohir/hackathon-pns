@@ -78,18 +78,6 @@ function parseAction(value) {
   return action;
 }
 
-function parseWebauthnResponse(value) {
-  if (!value || typeof value !== "object") {
-    throw new AppError(
-      "Respons passkey wajib dikirim",
-      400,
-      "WEBAUTHN_RESPONSE_REQUIRED"
-    );
-  }
-
-  return value;
-}
-
 function parseLiveness(value) {
   if (!value || typeof value !== "object") {
     throw new AppError(
@@ -274,6 +262,34 @@ async function today(req, res) {
   return ok(res, row);
 }
 
+async function history(req, res) {
+  const employeeId = getAuthenticatedEmployeeId(req);
+  const month = String(req.query.month || "").trim();
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+
+  if (!match) {
+    throw new AppError("month harus berformat YYYY-MM", 400);
+  }
+
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  if (year < 1900) {
+    throw new AppError("month harus menggunakan tahun 1900 atau lebih", 400);
+  }
+
+  const from = `${month}-01`;
+  const to = new Date(Date.UTC(year, monthNumber, 0))
+    .toISOString()
+    .slice(0, 10);
+  const rows = await attendanceService.listEmployeeAttendance({
+    from,
+    to,
+    employeeId,
+  });
+
+  return ok(res, rows);
+}
+
 // ==========================================
 // EMPLOYEE: START SECURE ATTENDANCE
 // ==========================================
@@ -294,7 +310,7 @@ async function start(req, res) {
   return ok(
     res,
     row,
-    "Sesi absensi dibuat. Selesaikan verifikasi passkey.",
+    "Sesi absensi dibuat. Selesaikan verifikasi liveness.",
     201
   );
 }
@@ -318,9 +334,6 @@ async function submit(req, res) {
       "photo_base64"
     ),
     location: parseLocation(req.body.location),
-    webauthnResponse: parseWebauthnResponse(
-      req.body.webauthn_response
-    ),
     liveness: parseLiveness(req.body.liveness),
     notes:
       req.body.notes === undefined
@@ -511,6 +524,7 @@ module.exports = {
   update,
   remove,
   today,
+  history,
   submitLeave,
   markAbsent,
   review,

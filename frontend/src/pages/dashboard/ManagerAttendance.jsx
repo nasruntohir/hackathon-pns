@@ -5,22 +5,16 @@ import {
   Camera,
   Check,
   Clock3,
-  Fingerprint,
   Loader2,
   MapPin,
+  RefreshCw,
   Search,
   ShieldAlert,
   ShieldCheck,
-  Smartphone,
   XCircle,
 } from 'lucide-react'
 import { getToken } from '../auth/birona-auth'
-import {
-  approveDevice,
-  listDevices,
-  reviewAttendance,
-  revokeDevice,
-} from '../service/attendanceService'
+import { reviewAttendance } from '../service/attendanceService'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
@@ -101,11 +95,6 @@ export default function ManagerAttendance() {
   const [absentNotes, setAbsentNotes] = useState('')
   const [savingAbsent, setSavingAbsent] = useState(false)
 
-  const [devices, setDevices] = useState([])
-  const [devicesLoading, setDevicesLoading] = useState(true)
-  const [deviceError, setDeviceError] = useState('')
-  const [deviceAction, setDeviceAction] = useState('')
-
   const [reviewTarget, setReviewTarget] = useState(null)
   const [reviewNotes, setReviewNotes] = useState('')
   const [reviewSaving, setReviewSaving] = useState(false)
@@ -124,28 +113,17 @@ export default function ManagerAttendance() {
     }
   }, [date])
 
-  const loadDevices = useCallback(async () => {
-    setDevicesLoading(true)
-    setDeviceError('')
-
-    try {
-      const rows = await listDevices()
-      setDevices(Array.isArray(rows) ? rows : [])
-    } catch (err) {
-      setDeviceError(err.message)
-      setDevices([])
-    } finally {
-      setDevicesLoading(false)
-    }
-  }, [])
-
   useEffect(() => {
     load()
   }, [load])
 
   useEffect(() => {
-    loadDevices()
-  }, [loadDevices])
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') load()
+    }, 15000)
+
+    return () => window.clearInterval(interval)
+  }, [load])
 
   useEffect(() => {
     async function loadEmployees() {
@@ -216,28 +194,6 @@ export default function ManagerAttendance() {
       setError(err.message)
     } finally {
       setSavingAbsent(false)
-    }
-  }
-
-  async function handleDeviceAction(employeeId, action) {
-    if (deviceAction) return
-
-    setDeviceAction(`${action}:${employeeId}`)
-    setDeviceError('')
-
-    try {
-      if (action === 'approve') {
-        await approveDevice(employeeId)
-      } else {
-        await revokeDevice(employeeId)
-      }
-
-      await loadDevices()
-      await load()
-    } catch (err) {
-      setDeviceError(err.message)
-    } finally {
-      setDeviceAction('')
     }
   }
 
@@ -318,9 +274,6 @@ export default function ManagerAttendance() {
     }
   }
 
-  const pendingDevices = devices.filter((device) => device.status === 'pending')
-  const activeDevices = devices.filter((device) => device.status === 'active')
-
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -346,6 +299,15 @@ export default function ManagerAttendance() {
           >
             Input Tidak Hadir
           </button>
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-600 shadow-sm hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            Muat Ulang
+          </button>
         </div>
       </div>
 
@@ -354,123 +316,6 @@ export default function ManagerAttendance() {
           {error}
         </div>
       )}
-
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-2 border-b border-slate-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-bold text-[#1c1463]">
-              <Fingerprint size={18} className="text-[#4a86c3]" />
-              Perangkat Passkey
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Setujui perangkat baru dan cabut perangkat yang hilang atau berganti.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={loadDevices}
-            disabled={devicesLoading}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-60"
-          >
-            {devicesLoading ? <Loader2 size={14} className="animate-spin" /> : <Smartphone size={14} />}
-            Muat Ulang
-          </button>
-        </div>
-
-        <div className="space-y-3 p-4">
-          {deviceError && (
-            <div className="rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
-              {deviceError}
-            </div>
-          )}
-
-          {!devicesLoading && devices.length === 0 && (
-            <p className="rounded-xl bg-slate-50 px-3 py-3 text-xs text-slate-500">
-              Belum ada perangkat terdaftar.
-            </p>
-          )}
-
-          {pendingDevices.length > 0 && (
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-amber-600">
-                Menunggu Persetujuan ({pendingDevices.length})
-              </p>
-              <div className="space-y-2">
-                {pendingDevices.map((device) => (
-                  <div
-                    key={device.employee_id}
-                    className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#1c1463]">
-                        {device.employee_name || device.employee_id}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        {device.label || 'Perangkat utama'} · {device.registered_at ? new Date(device.registered_at).toLocaleString('id-ID') : '-'}
-                      </p>
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleDeviceAction(device.employee_id, 'approve')}
-                        disabled={Boolean(deviceAction)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-                      >
-                        {deviceAction === `approve:${device.employee_id}` ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                        Setujui
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeviceAction(device.employee_id, 'revoke')}
-                        disabled={Boolean(deviceAction)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60"
-                      >
-                        <XCircle size={14} />
-                        Tolak
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {activeDevices.length > 0 && (
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-emerald-600">
-                Perangkat Aktif ({activeDevices.length})
-              </p>
-              <div className="space-y-2">
-                {activeDevices.map((device) => (
-                  <div
-                    key={device.employee_id}
-                    className="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-emerald-50/50 p-3 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#1c1463]">
-                        {device.employee_name || device.employee_id}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        {device.label || 'Perangkat utama'} · aktif {device.approved_at ? new Date(device.approved_at).toLocaleDateString('id-ID') : '-'}
-                        {device.last_used_at ? ` · terakhir ${new Date(device.last_used_at).toLocaleString('id-ID')}` : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeviceAction(device.employee_id, 'revoke')}
-                      disabled={Boolean(deviceAction)}
-                      className="inline-flex items-center gap-1.5 self-start rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60 sm:self-auto"
-                    >
-                      {deviceAction === `revoke:${device.employee_id}` ? <Loader2 size={14} className="animate-spin" /> : <XCircle size={14} />}
-                      Cabut
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-green-100 bg-green-50 p-4">

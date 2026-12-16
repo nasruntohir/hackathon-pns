@@ -14,6 +14,15 @@ function authenticate(req, res, next) {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     req.auth = decoded;
+
+    if (decoded.role === "member") {
+      req.memberId = decoded.sub;
+    }
+
+    if (decoded.role === "employee") {
+      req.employeeId = decoded.employee_id || decoded.sub;
+    }
+
     next();
   } catch (error) {
     if (error instanceof AppError) return next(error);

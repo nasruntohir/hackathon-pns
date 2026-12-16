@@ -1,7 +1,3 @@
-import {
-  startAuthentication,
-  startRegistration,
-} from '@simplewebauthn/browser'
 import { getToken } from '../auth/birona-auth'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
@@ -45,28 +41,8 @@ async function request(path, { method = 'GET', body } = {}) {
   return result.data
 }
 
-export function getDeviceStatus() {
-  return request('/api/auth/device/status')
-}
-
-export async function registerDevice({ label } = {}) {
-  const optionsData = await request('/api/auth/device/register/options', {
-    method: 'POST',
-    body: {},
-  })
-
-  const response = await startRegistration({
-    optionsJSON: optionsData.options,
-  })
-
-  return request('/api/auth/device/register/verify', {
-    method: 'POST',
-    body: {
-      challenge_id: optionsData.challenge_id,
-      response,
-      device_label: label || 'Perangkat utama',
-    },
-  })
+export function getAttendanceHistory(month) {
+  return request(`/api/attendance/history?month=${encodeURIComponent(month)}`)
 }
 
 export async function startAttendance({ action, shiftId }) {
@@ -86,13 +62,8 @@ export async function completeAttendance({
   photoBase64,
   location,
   liveness,
-  webauthnOptions,
   notes,
 }) {
-  const webauthnResponse = await startAuthentication({
-    optionsJSON: webauthnOptions,
-  })
-
   return request('/api/attendance/submit', {
     method: 'POST',
     body: {
@@ -102,29 +73,9 @@ export async function completeAttendance({
       photo_base64: photoBase64,
       location,
       liveness,
-      webauthn_response: webauthnResponse,
       ...(notes !== undefined ? { notes } : {}),
     },
   })
-}
-
-export function listDevices(status) {
-  const query = status ? `?status=${encodeURIComponent(status)}` : ''
-  return request(`/api/attendance/devices${query}`)
-}
-
-export function approveDevice(employeeId) {
-  return request(
-    `/api/attendance/devices/${encodeURIComponent(employeeId)}/approve`,
-    { method: 'POST', body: {} },
-  )
-}
-
-export function revokeDevice(employeeId) {
-  return request(
-    `/api/attendance/devices/${encodeURIComponent(employeeId)}/revoke`,
-    { method: 'POST', body: {} },
-  )
 }
 
 export function reviewAttendance({

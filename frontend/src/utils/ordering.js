@@ -246,13 +246,7 @@ function writeStorage(key, value, eventName) {
 export function getProducts() {
   const products = readStorage(STORAGE_KEYS.products, null)
 
-  if (Array.isArray(products)) {
-    return products
-  }
-
-  saveProducts(DEFAULT_PRODUCTS)
-
-  return DEFAULT_PRODUCTS
+  return Array.isArray(products) ? products : []
 }
 
 export function saveProducts(products) {

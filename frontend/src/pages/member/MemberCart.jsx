@@ -104,8 +104,8 @@ export default function MemberCart() {
     <div className="mx-auto max-w-[1250px] space-y-6 pb-10">
 
       {/* Header */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#102b50] px-6 py-7 text-white shadow-xl shadow-[#102b50]/10 md:px-8 md:py-9">
-        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#d6bd83]/15 blur-3xl" />
+      <section className="relative overflow-hidden rounded-[24px] bg-[#1d1d47] px-6 py-7 text-white shadow-xl shadow-[#1d1d47]/10 md:px-8 md:py-9">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
 
         <div className="relative z-10">
           <Link
@@ -135,7 +135,7 @@ export default function MemberCart() {
             </div>
 
             <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.08] px-4 py-3 backdrop-blur">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d6bd83] text-[#102b50]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
                 <ShoppingBag size={19} />
               </div>
 
@@ -159,7 +159,7 @@ export default function MemberCart() {
           <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6">
               <div>
-                <h2 className="text-sm font-bold text-[#183454]">
+                <h2 className="text-sm font-bold text-[#25245f]">
                   Daftar Pesanan
                 </h2>
                 <p className="mt-1 text-[10px] text-slate-400">
@@ -204,11 +204,11 @@ export default function MemberCart() {
                       </div>
 
                       <div className="min-w-0 flex-1 sm:hidden">
-                        <h3 className="text-[13px] font-bold text-[#183454]">
+                        <h3 className="text-[13px] font-bold text-[#25245f]">
                           {item.name}
                         </h3>
 
-                        <p className="mt-1 text-[11px] font-bold text-[#a17c38]">
+                        <p className="mt-1 text-[11px] font-bold text-[#40369d]">
                           {formatCurrency(item.price)}
                         </p>
 
@@ -222,7 +222,7 @@ export default function MemberCart() {
 
                     {/* Product Details */}
                     <div className="hidden min-w-0 flex-1 sm:block">
-                      <h3 className="text-[13px] font-bold text-[#183454]">
+                      <h3 className="text-[13px] font-bold text-[#25245f]">
                         {item.name}
                       </h3>
 
@@ -244,7 +244,7 @@ export default function MemberCart() {
                         </p>
                       )}
 
-                      <p className="mt-2 text-[12px] font-bold text-[#a17c38]">
+                      <p className="mt-2 text-[12px] font-bold text-[#40369d]">
                         {formatCurrency(item.price)}
                         <span className="ml-1 text-[10px] font-normal text-slate-400">
                           / item
@@ -267,7 +267,7 @@ export default function MemberCart() {
                           <Minus size={13} />
                         </button>
 
-                        <span className="min-w-5 text-center text-xs font-bold text-[#183454]">
+                        <span className="min-w-5 text-center text-xs font-bold text-[#25245f]">
                           {item.quantity}
                         </span>
 
@@ -276,7 +276,7 @@ export default function MemberCart() {
                           onClick={() =>
                             handleQuantityChange(item, item.quantity + 1)
                           }
-                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#102b50] text-white transition hover:bg-[#24466f]"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1d1d47] text-white transition hover:bg-[#342a91]"
                           aria-label="Tambah jumlah"
                         >
                           <Plus size={13} />
@@ -284,7 +284,7 @@ export default function MemberCart() {
                       </div>
 
                       <div className="flex items-center gap-3">
-                        <p className="text-[12px] font-extrabold text-[#183454]">
+                        <p className="text-[12px] font-extrabold text-[#25245f]">
                           {formatCurrency(item.price * item.quantity)}
                         </p>
 
@@ -306,7 +306,7 @@ export default function MemberCart() {
             <div className="border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
               <Link
                 to="/member/menu"
-                className="inline-flex items-center gap-2 text-[11px] font-bold text-[#a17c38] transition hover:text-[#183454]"
+                className="inline-flex items-center gap-2 text-[11px] font-bold text-[#40369d] transition hover:text-[#25245f]"
               >
                 <Plus size={15} />
                 Tambah Menu Lainnya
@@ -317,7 +317,7 @@ export default function MemberCart() {
           {/* Order Summary */}
           <aside className="space-y-4 lg:sticky lg:top-6">
             <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
-              <h2 className="text-sm font-bold text-[#183454]">
+              <h2 className="text-sm font-bold text-[#25245f]">
                 Ringkasan Pesanan
               </h2>
 
@@ -355,10 +355,10 @@ export default function MemberCart() {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-[12px] font-bold text-[#183454]">
+                <span className="text-[12px] font-bold text-[#25245f]">
                   Total Pembayaran
                 </span>
-                <span className="text-xl font-extrabold text-[#a17c38]">
+                <span className="text-xl font-extrabold text-[#40369d]">
                   {formatCurrency(subtotal)}
                 </span>
               </div>
@@ -366,7 +366,7 @@ export default function MemberCart() {
               <button
                 type="button"
                 onClick={handleCheckout}
-                className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] py-3.5 text-[12px] font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#24466f] active:scale-[0.98]"
+                className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] py-3.5 text-[12px] font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#342a91] active:scale-[0.98]"
               >
                 Lanjut ke Checkout
                 <ArrowRight size={16} />
@@ -377,13 +377,13 @@ export default function MemberCart() {
               </p>
             </section>
 
-            <section className="rounded-2xl border border-[#d6bd83]/20 bg-[#d6bd83]/10 p-4">
+            <section className="rounded-2xl border border-[#c7c2f4]/20 bg-[#c7c2f4]/10 p-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#a17c38]">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#40369d]">
                   <ShieldCheck size={18} />
                 </div>
                 <div>
-                  <h3 className="text-[11px] font-bold text-[#183454]">
+                  <h3 className="text-[11px] font-bold text-[#25245f]">
                     Pemesanan Praktis
                   </h3>
                   <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
@@ -402,11 +402,11 @@ export default function MemberCart() {
           animate={{ opacity: 1, y: 0 }}
           className="rounded-2xl border border-slate-100 bg-white px-5 py-16 text-center shadow-sm"
         >
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[25px] bg-[#d6bd83]/15 text-[#a17c38]">
+          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-[25px] bg-[#c7c2f4]/15 text-[#40369d]">
             <ShoppingCart size={32} strokeWidth={1.5} />
           </div>
 
-          <h2 className="mt-6 text-lg font-bold text-[#183454]">
+          <h2 className="mt-6 text-lg font-bold text-[#25245f]">
             Keranjangmu Masih Kosong
           </h2>
 
@@ -417,7 +417,7 @@ export default function MemberCart() {
 
           <Link
             to="/member/menu"
-            className="mx-auto mt-6 inline-flex items-center gap-2 rounded-xl bg-[#102b50] px-6 py-3 text-[11px] font-bold text-white transition hover:bg-[#24466f]"
+            className="mx-auto mt-6 inline-flex items-center gap-2 rounded-xl bg-[#1d1d47] px-6 py-3 text-[11px] font-bold text-white transition hover:bg-[#342a91]"
           >
             <UtensilsCrossed size={15} />
             Jelajahi Menu
@@ -433,7 +433,7 @@ export default function MemberCart() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[110] flex items-center justify-center bg-[#081a30]/55 p-5 backdrop-blur-sm"
+            className="fixed inset-0 z-[110] flex items-center justify-center bg-[#0e0a3a]/55 p-5 backdrop-blur-sm"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
                 setShowClearConfirm(false)
@@ -450,7 +450,7 @@ export default function MemberCart() {
                 <Trash2 size={21} />
               </div>
 
-              <h3 className="mt-4 text-base font-bold text-[#183454]">
+              <h3 className="mt-4 text-base font-bold text-[#25245f]">
                 Kosongkan Keranjang?
               </h3>
 
@@ -488,7 +488,7 @@ export default function MemberCart() {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            className="fixed bottom-6 right-6 z-[120] flex max-w-[calc(100vw-48px)] items-center gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3.5 shadow-xl"
+            className="fixed bottom-24 right-4 z-[120] flex max-w-[calc(100vw-32px)] items-center gap-3 rounded-xl border border-slate-100 bg-white px-4 py-3.5 shadow-xl lg:bottom-6 lg:right-6 lg:max-w-[calc(100vw-48px)]"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <PackageCheck size={17} />

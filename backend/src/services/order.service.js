@@ -4,17 +4,76 @@ const { findById } = require("./member.service");
 
 const ORDERS_PATH = "orders";
 const MENUS_PATH = "menus";
+const RECIPES_PATH = "hppRecipes";
+const INVENTORY_PATH = "inventory";
 
 function nowIso() {
   return new Date().toISOString();
 }
 
-async function createOrder({ memberId, items, notes }) {
+function toNumber(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function round2(value) {
+  return Math.round(toNumber(value) * 100) / 100;
+}
+
+// ==========================================
+// STOK PESANAN
+// Saat pesanan dibuat: pcs menu dan bahan baku pada resep
+// menu otomatis berkurang. Jika pesanan dibatalkan,
+// stok dikembalikan seperti semula.
+// ==========================================
+
+async function restoreOrderStock(order) {
+  if (!order?.stock_deducted || order.stock_restored) return order;
+
+  const snapshot = order.stock_snapshot || {};
+  const updates = {};
+  const timestamp = nowIso();
+
+  for (const [menuId, qty] of Object.entries(snapshot.menus || {})) {
+    const current = await db.ref(`${MENUS_PATH}/${menuId}/stock`).once("value");
+    updates[`${MENUS_PATH}/${menuId}/stock`] = round2(
+      toNumber(current.val(), 0) + toNumber(qty, 0)
+    );
+    updates[`${MENUS_PATH}/${menuId}/updated_at`] = timestamp;
+  }
+
+  for (const [materialId, qty] of Object.entries(snapshot.materials || {})) {
+    const current = await db
+      .ref(`${INVENTORY_PATH}/${materialId}/quantity`)
+      .once("value");
+    updates[`${INVENTORY_PATH}/${materialId}/quantity`] = round2(
+      toNumber(current.val(), 0) + toNumber(qty, 0)
+    );
+    updates[`${INVENTORY_PATH}/${materialId}/updated_at`] = timestamp;
+  }
+
+  updates[`${ORDERS_PATH}/${order.id}/stock_restored`] = true;
+  updates[`${ORDERS_PATH}/${order.id}/updated_at`] = timestamp;
+
+  await db.ref().update(updates);
+
+  return { ...order, stock_restored: true };
+}
+
+async function createOrder({
+  memberId,
+  items,
+  notes,
+  tableNumber,
+  orderType,
+  paymentMethod,
+}) {
   if (!Array.isArray(items) || items.length === 0) {
     throw new AppError("items wajib diisi minimal 1 item", 400);
   }
 
   const normalized = [];
+  const menusById = new Map();
 
   for (const raw of items) {
     const menuId = String(raw.menu_id || "").trim();
@@ -46,6 +105,7 @@ async function createOrder({ memberId, items, notes }) {
 
     const price = Number(menu.price) || 0;
 
+    menusById.set(menuId, { id: menuId, ...menu });
     normalized.push({
       menu_id: menuId,
       menu_name: menu.name,
@@ -61,9 +121,104 @@ async function createOrder({ memberId, items, notes }) {
     throw new AppError("Member tidak ditemukan", 404, "MEMBER_NOT_FOUND");
   }
 
+  const [recipeSnapshot, inventorySnapshot] = await Promise.all([
+    db.ref(RECIPES_PATH).once("value"),
+    db.ref(INVENTORY_PATH).once("value"),
+  ]);
+  const recipes = recipeSnapshot.val() || {};
+  const inventory = inventorySnapshot.val() || {};
+
+  const menuQuantities = new Map();
+
+  for (const line of normalized) {
+    menuQuantities.set(
+      line.menu_id,
+      (menuQuantities.get(line.menu_id) || 0) + line.qty
+    );
+  }
+
+  const updates = {};
+  const stockSnapshot = { menus: {}, materials: {} };
+  const materialNeeds = new Map();
+
+  for (const [menuId, qty] of menuQuantities) {
+    const menu = menusById.get(menuId);
+
+    // Kurangi pcs menu bila stoknya dikelola.
+    if (menu.stock !== undefined && menu.stock !== null) {
+      const available = Math.max(toNumber(menu.stock, 0), 0);
+
+      if (available < qty) {
+        throw new AppError(
+          `Stok ${menu.name} tidak cukup (sisa ${available} pcs)`,
+          400,
+          "MENU_OUT_OF_STOCK"
+        );
+      }
+
+      updates[`${MENUS_PATH}/${menuId}/stock`] = available - qty;
+      stockSnapshot.menus[menuId] = qty;
+    }
+
+    // Hitung kebutuhan bahan baku dari resep menu.
+    const recipe = recipes[menuId];
+
+    if (!recipe || !Array.isArray(recipe.ingredients)) continue;
+
+    for (const ingredient of recipe.ingredients) {
+      const materialId = String(ingredient.material_id || "");
+      const need = toNumber(ingredient.qty, 0) * qty;
+
+      if (!materialId || need <= 0) continue;
+
+      const existing = materialNeeds.get(materialId) || {
+        qty: 0,
+        name: ingredient.name || materialId,
+      };
+
+      existing.qty += need;
+      materialNeeds.set(materialId, existing);
+    }
+  }
+
+  for (const [materialId, need] of materialNeeds) {
+    const raw = inventory[materialId];
+
+    if (!raw) {
+      throw new AppError(
+        `Bahan baku ${need.name} tidak ditemukan di stok`,
+        400,
+        "MATERIAL_NOT_FOUND"
+      );
+    }
+
+    const current = toNumber(
+      raw.quantity !== undefined ? raw.quantity : raw.current,
+      0
+    );
+
+    if (current < need.qty) {
+      throw new AppError(
+        `Stok ${raw.name || need.name} tidak cukup (butuh ${round2(
+          need.qty
+        )}, sisa ${round2(current)})`,
+        400,
+        "MATERIAL_OUT_OF_STOCK"
+      );
+    }
+
+    updates[`${INVENTORY_PATH}/${materialId}/quantity`] = round2(
+      current - need.qty
+    );
+    stockSnapshot.materials[materialId] = round2(need.qty);
+  }
+
   const total = normalized.reduce((sum, item) => sum + item.subtotal, 0);
   const ref = db.ref(ORDERS_PATH).push();
   const timestamp = nowIso();
+  const hasStock =
+    Object.keys(stockSnapshot.menus).length > 0 ||
+    Object.keys(stockSnapshot.materials).length > 0;
 
   const payload = {
     member_id: String(memberId),
@@ -72,11 +227,32 @@ async function createOrder({ memberId, items, notes }) {
     total,
     status: "pending",
     notes: notes || null,
+    table_number: tableNumber || null,
+    order_type: orderType || "dine_in",
+    payment_method: paymentMethod || "cash",
     created_at: timestamp,
     updated_at: timestamp,
+    ...(hasStock
+      ? {
+          stock_deducted: true,
+          stock_snapshot: stockSnapshot,
+          stock_restored: false,
+        }
+      : {}),
   };
 
-  await ref.set(payload);
+  for (const menuId of Object.keys(stockSnapshot.menus)) {
+    updates[`${MENUS_PATH}/${menuId}/updated_at`] = timestamp;
+  }
+
+  for (const materialId of Object.keys(stockSnapshot.materials)) {
+    updates[`${INVENTORY_PATH}/${materialId}/updated_at`] = timestamp;
+  }
+
+  updates[`${ORDERS_PATH}/${ref.key}`] = payload;
+
+  // Satu update multi-path: pesanan + pengurangan stok tersimpan bersamaan.
+  await db.ref().update(updates);
 
   return { id: ref.key, ...payload };
 }
@@ -116,10 +292,17 @@ async function updateOrderStatus(orderId, status) {
     throw new AppError("Pesanan tidak ditemukan", 404, "ORDER_NOT_FOUND");
   }
 
+  const order = { id: orderId, ...snapshot.val() };
+  let restored = order;
+
+  if (status === "cancelled") {
+    restored = await restoreOrderStock(order);
+  }
+
   const payload = { status, updated_at: nowIso() };
   await ref.update(payload);
 
-  return { id: orderId, ...snapshot.val(), ...payload };
+  return { ...restored, ...payload };
 }
 
 async function cancelOrder(orderId, memberId) {
@@ -133,11 +316,12 @@ async function cancelOrder(orderId, memberId) {
     );
   }
 
+  const restored = await restoreOrderStock(order);
   const ref = db.ref(`${ORDERS_PATH}/${orderId}`);
   const payload = { status: "cancelled", updated_at: nowIso() };
   await ref.update(payload);
 
-  return { ...order, ...payload };
+  return { ...restored, ...payload };
 }
 
 module.exports = {

@@ -86,7 +86,7 @@ function FormField({
           onChange={onChange}
           placeholder={placeholder}
           disabled={disabled}
-          className={`h-12 w-full rounded-xl border border-slate-200 bg-slate-50 text-xs text-[#102b50] outline-none transition placeholder:text-slate-400 focus:border-[#b18c45] focus:bg-white disabled:cursor-not-allowed disabled:opacity-70 ${
+          className={`h-12 w-full rounded-xl border border-slate-200 bg-slate-50 text-xs text-[#1d1d47] outline-none transition placeholder:text-slate-400 focus:border-[#40369d] focus:bg-white disabled:cursor-not-allowed disabled:opacity-70 ${
             Icon ? 'pl-10 pr-4' : 'px-4'
           }`}
         />
@@ -103,7 +103,7 @@ function Toggle({ checked, onChange }) {
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-        checked ? 'bg-[#102b50]' : 'bg-slate-300'
+        checked ? 'bg-[#1d1d47]' : 'bg-slate-300'
       }`}
     >
       <span
@@ -432,11 +432,11 @@ export default function MemberProfile() {
         className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
       >
         <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#b18c45]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#40369d]">
             Account Management
           </p>
 
-          <h1 className="text-2xl font-bold tracking-tight text-[#102b50] sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-[#1d1d47] sm:text-3xl">
             Profil Saya
           </h1>
 
@@ -445,8 +445,8 @@ export default function MemberProfile() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start rounded-xl border border-[#d7b56d]/30 bg-[#d7b56d]/10 px-4 py-3 sm:self-auto">
-          <ShieldCheck size={17} className="text-[#a47e37]" />
+        <div className="flex items-center gap-2 self-start rounded-xl border border-[#c7c2f4]/30 bg-[#c7c2f4]/10 px-4 py-3 sm:self-auto">
+          <ShieldCheck size={17} className="text-[#40369d]" />
           <span className="text-xs font-bold text-[#8d692c]">
             Member Account
           </span>
@@ -489,14 +489,14 @@ export default function MemberProfile() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="relative overflow-hidden rounded-2xl bg-[#102b50] p-6 text-white shadow-lg sm:p-8"
+        className="relative overflow-hidden rounded-2xl bg-[#1d1d47] p-6 text-white shadow-lg sm:p-8"
       >
         <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full border border-white/10" />
         <div className="absolute -right-5 -top-10 h-48 w-48 rounded-full border border-white/10" />
 
         <div className="relative flex flex-col items-start gap-6 sm:flex-row sm:items-center">
           <div className="relative shrink-0">
-            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#d7b56d]/70 bg-white/10 text-2xl font-extrabold text-[#e5c782]">
+            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#c7c2f4]/70 bg-white/10 text-2xl font-extrabold text-[#e5c782]">
               {profilePhoto ? (
                 <img
                   src={profilePhoto}
@@ -511,7 +511,7 @@ export default function MemberProfile() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="absolute -bottom-2 -right-2 flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#102b50] bg-[#d7b56d] text-[#102b50] shadow-md transition hover:bg-[#e5c782]"
+              className="absolute -bottom-2 -right-2 flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#1d1d47] bg-[#c7c2f4] text-[#1d1d47] shadow-md transition hover:bg-[#e5c782]"
               aria-label="Ganti foto profil"
             >
               <Camera size={16} />
@@ -532,7 +532,7 @@ export default function MemberProfile() {
                 {member.name}
               </h2>
 
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#d7b56d]/30 bg-[#d7b56d]/15 px-2.5 py-1 text-[9px] font-bold text-[#e5c782]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#c7c2f4]/30 bg-[#c7c2f4]/15 px-2.5 py-1 text-[9px] font-bold text-[#e5c782]">
                 <Crown size={11} />
                 {String(member.tier || 'Bronze')
                   .replace(/\s*member$/i, '')}{' '}
@@ -588,7 +588,7 @@ export default function MemberProfile() {
             </div>
 
             <div>
-              <h2 className="text-sm font-bold text-[#102b50]">
+              <h2 className="text-sm font-bold text-[#1d1d47]">
                 Informasi Pribadi
               </h2>
               <p className="mt-1 text-[10px] text-slate-400">
@@ -601,7 +601,7 @@ export default function MemberProfile() {
             <button
               type="button"
               onClick={() => setIsEditing(true)}
-              className="flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-slate-200 px-4 text-[11px] font-bold text-[#102b50] transition hover:border-[#d7b56d] hover:bg-[#d7b56d]/10 sm:self-auto"
+              className="flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-slate-200 px-4 text-[11px] font-bold text-[#1d1d47] transition hover:border-[#c7c2f4] hover:bg-[#c7c2f4]/10 sm:self-auto"
             >
               <Pencil size={14} />
               Edit Profil
@@ -663,7 +663,7 @@ export default function MemberProfile() {
               type="button"
               onClick={handleSaveProfile}
               disabled={isSaving}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#102b50] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f] disabled:opacity-60"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f] disabled:opacity-60"
             >
               <Save size={14} />
               {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
@@ -685,7 +685,7 @@ export default function MemberProfile() {
           </div>
 
           <div>
-            <h2 className="text-sm font-bold text-[#102b50]">
+            <h2 className="text-sm font-bold text-[#1d1d47]">
               Keamanan Akun
             </h2>
             <p className="mt-1 text-[10px] text-slate-400">
@@ -720,7 +720,7 @@ export default function MemberProfile() {
                     }))
                   }
                   placeholder="Masukkan password saat ini"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-11 text-xs outline-none focus:border-[#b18c45] focus:bg-white"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-11 text-xs outline-none focus:border-[#40369d] focus:bg-white"
                 />
 
                 <button
@@ -754,7 +754,7 @@ export default function MemberProfile() {
                     }))
                   }
                   placeholder="Minimal 8 karakter"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-11 text-xs outline-none focus:border-[#b18c45] focus:bg-white"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-11 text-xs outline-none focus:border-[#40369d] focus:bg-white"
                 />
 
                 <button
@@ -788,7 +788,7 @@ export default function MemberProfile() {
                   }))
                 }
                 placeholder="Ulangi password baru"
-                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs outline-none focus:border-[#b18c45] focus:bg-white"
+                className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-xs outline-none focus:border-[#40369d] focus:bg-white"
               />
             </div>
           </div>
@@ -800,7 +800,7 @@ export default function MemberProfile() {
 
             <button
               type="submit"
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#102b50] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f]"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f]"
             >
               <LockKeyhole size={14} />
               Ubah Password
@@ -822,7 +822,7 @@ export default function MemberProfile() {
           </div>
 
           <div>
-            <h2 className="text-sm font-bold text-[#102b50]">
+            <h2 className="text-sm font-bold text-[#1d1d47]">
               Preferensi Notifikasi
             </h2>
             <p className="mt-1 text-[10px] text-slate-400">
@@ -859,7 +859,7 @@ export default function MemberProfile() {
               className="flex items-center justify-between gap-4 py-5"
             >
               <div>
-                <h3 className="text-xs font-bold text-[#102b50]">
+                <h3 className="text-xs font-bold text-[#1d1d47]">
                   {item.title}
                 </h3>
                 <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
@@ -881,7 +881,7 @@ export default function MemberProfile() {
           <button
             type="button"
             onClick={handleSaveNotifications}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#102b50] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f]"
+            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f]"
           >
             <Save size={14} />
             Simpan Preferensi

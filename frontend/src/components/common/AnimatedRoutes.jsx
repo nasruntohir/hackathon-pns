@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
@@ -20,6 +21,10 @@ import Attendance from '../../pages/dashboard/Attendance'
 import ManagerEmployees from '../../pages/dashboard/ManagerEmployees'
 import ManagerAttendance from '../../pages/dashboard/ManagerAttendance'
 import ManagerSOP from '../../pages/dashboard/ManagerSOP'
+import InventoryWorkspace from '../../pages/dashboard/InventoryWorkspace'
+import ManagerHPP from '../../pages/dashboard/ManagerHPP'
+import ManagerReports from '../../pages/dashboard/ManagerReports'
+import ManagerFinance from '../../pages/dashboard/ManagerFinance'
 
 // Member
 import MemberLayout from '../../layouts/MemberLayout'
@@ -33,16 +38,28 @@ import MemberMenu from '../../pages/member/MemberMenu'
 import MemberCart from '../../pages/member/MemberCart'
 import MemberCheckout from '../../pages/member/MemberCheckout'
 import MemberOrderSuccess from '../../pages/member/MemberOrderSuccess'
+import MemberTracking from '../../pages/member/MemberTracking'
 import EmployeeSOP from '../../pages/employee/SOP'
+import OrderConfirmation from '../../pages/dashboard/OrderConfirmation'
 
 // ==========================================
 // MANAGER ROUTES
 // ==========================================
 
 function ManagerRoutes() {
+  const location = useLocation()
+
   return (
     <DashboardLayout role="manager">
-      <Routes>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        >
+      <Routes location={location}>
         <Route index element={<DashboardOverview role="manager" />} />
 
         <Route
@@ -68,22 +85,12 @@ function ManagerRoutes() {
 
         <Route
           path="input-stock"
-          element={
-            <ModulePlaceholder
-              title="Input Stok"
-              description="Tambahkan bahan, barang, dan persediaan baru ke dalam sistem."
-            />
-          }
+          element={<InventoryWorkspace role="manager" mode="input" />}
         />
 
         <Route
           path="stock"
-          element={
-            <ModulePlaceholder
-              title="Persediaan Barang"
-              description="Pantau jumlah stok, barang menipis, dan kebutuhan pembelian."
-            />
-          }
+          element={<InventoryWorkspace role="manager" mode="view" />}
         />
 
         <Route
@@ -93,33 +100,14 @@ function ManagerRoutes() {
 
         <Route
           path="orders"
-          element={
-            <ModulePlaceholder
-              title="Pesanan Online"
-              description="Pantau pesanan Member BIRONA dan kelola status pesanan yang masuk."
-            />
-          }
+          element={<OrderConfirmation />}
         />
 
-        <Route
-          path="reports"
-          element={
-            <ModulePlaceholder
-              title="Laporan Operasional"
-              description="Analisis penjualan, prediksi kebutuhan bahan, dan perhitungan belanja."
-            />
-          }
-        />
+        <Route path="reports" element={<ManagerReports />} />
 
-        <Route
-          path="hpp"
-          element={
-            <ModulePlaceholder
-              title="Harga Pokok Produksi"
-              description="Hitung biaya produksi setiap item berdasarkan bahan dan kebutuhan produksi."
-            />
-          }
-        />
+        <Route path="finance" element={<ManagerFinance />} />
+
+        <Route path="hpp" element={<ManagerHPP />} />
 
         <Route
           path="employees"
@@ -136,6 +124,8 @@ function ManagerRoutes() {
           element={<Navigate to="/manager" replace />}
         />
       </Routes>
+        </motion.div>
+      </AnimatePresence>
     </DashboardLayout>
   )
 }
@@ -145,9 +135,19 @@ function ManagerRoutes() {
 // ==========================================
 
 function EmployeeRoutes() {
+  const location = useLocation()
+
   return (
     <DashboardLayout role="employee">
-      <Routes>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+        >
+      <Routes location={location}>
         <Route
           index
           element={<DashboardOverview role="employee" />}
@@ -165,23 +165,23 @@ function EmployeeRoutes() {
         />
 
         <Route
+          path="menu"
+          element={<ManagerMenu />}
+        />
+
+        <Route
+          path="orders"
+          element={<OrderConfirmation />}
+        />
+
+        <Route
           path="input-stock"
-          element={
-            <ModulePlaceholder
-              title="Input Stok"
-              description="Masukkan data persediaan bahan dan barang."
-            />
-          }
+          element={<InventoryWorkspace role="employee" mode="input" />}
         />
 
         <Route
           path="stock"
-          element={
-            <ModulePlaceholder
-              title="Lihat Stok"
-              description="Lihat ketersediaan barang dan ajukan kebutuhan pembelian."
-            />
-          }
+          element={<InventoryWorkspace role="employee" mode="view" />}
         />
 
         <Route
@@ -189,6 +189,8 @@ function EmployeeRoutes() {
           element={<Navigate to="/employee" replace />}
         />
       </Routes>
+        </motion.div>
+      </AnimatePresence>
     </DashboardLayout>
   )
 }
@@ -208,12 +210,13 @@ function MemberRoutes() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.22, ease: 'easeOut' }}
+          transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
         >
           <Routes location={location}>
             <Route index element={<MemberDashboard />} />
             <Route path="dashboard" element={<MemberDashboard />} />
             <Route path="orders" element={<MemberOrders />} />
+            <Route path="tracking" element={<MemberTracking />} />
             <Route path="benefits" element={<MemberBenefits />} />
             <Route path="profile" element={<MemberProfile />} />
             <Route path="menu" element={<MemberMenu />} />
@@ -236,12 +239,33 @@ function MemberRoutes() {
 // MAIN ANIMATED ROUTES
 // ==========================================
 
+const MEMBER_AUTH_PATHS = ['/member/login', '/member/register']
+
+// Area manager/karyawan/member punya transisi sendiri di dalam layout,
+// jadi kunci luar dibuat konstan per area agar sidebar tidak ikut beranimasi.
+function getRouteKey(pathname) {
+  if (MEMBER_AUTH_PATHS.some((path) => pathname.startsWith(path))) {
+    return pathname
+  }
+
+  const section = pathname.split('/')[1]
+
+  if (['manager', 'employee', 'member'].includes(section)) {
+    return `/${section}`
+  }
+
+  return pathname
+}
+
 export default function AnimatedRoutes() {
   const location = useLocation()
 
-  const routeKey = location.pathname.startsWith('/member/')
-    ? '/member'
-    : location.pathname
+  const routeKey = getRouteKey(location.pathname)
+
+  // Mulai setiap halaman dari atas supaya transisi tidak terlihat melompat.
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
 
   return (
     <AnimatePresence mode="wait" initial={false}>

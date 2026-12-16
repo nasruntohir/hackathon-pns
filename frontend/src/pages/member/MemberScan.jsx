@@ -129,22 +129,22 @@ export default function MemberScan() {
       >
         <Link
           to="/member/dashboard"
-          className="mb-5 inline-flex items-center gap-2 text-xs font-bold text-slate-500 transition hover:text-[#102b50]"
+          className="mb-5 inline-flex items-center gap-2 text-xs font-bold text-slate-500 transition hover:text-[#1d1d47]"
         >
           <ArrowLeft size={15} />
           Kembali ke dashboard
         </Link>
 
         <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#102b50] text-[#e6c77f]">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#1d1d47] text-[#c7c2f4]">
             <ScanLine size={24} />
           </div>
 
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#b18c45]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.17em] text-[#40369d]">
               QR Check-in
             </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#102b50] sm:text-3xl">
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#1d1d47] sm:text-3xl">
               Scan Meja BIRONA
             </h1>
             <p className="mt-2 text-sm text-slate-500">
@@ -160,9 +160,9 @@ export default function MemberScan() {
         transition={{ duration: 0.35, delay: 0.05 }}
         className="overflow-hidden rounded-[24px] border border-slate-200/80 bg-white shadow-sm"
       >
-        <div className="relative overflow-hidden bg-[#102b50] p-6 text-white sm:p-8">
+        <div className="relative overflow-hidden bg-[#1d1d47] p-6 text-white sm:p-8">
           <div className="absolute -right-16 -top-20 h-56 w-56 rounded-full border border-white/10" />
-          <div className="absolute -right-5 -top-8 h-40 w-40 rounded-full border border-[#d7b56d]/15" />
+          <div className="absolute -right-5 -top-8 h-40 w-40 rounded-full border border-[#c7c2f4]/15" />
 
           <div className="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
             <div>
@@ -190,7 +190,7 @@ export default function MemberScan() {
               )}
             </div>
 
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#d7b56d]/15 text-[#e5c782]">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#c7c2f4]/15 text-[#e5c782]">
               {isScanning ? (
                 <Loader2 size={30} className="animate-spin" />
               ) : (
@@ -211,7 +211,7 @@ export default function MemberScan() {
           {!token && (
             <div className="rounded-xl bg-slate-50 p-5 text-center">
               <QrCode size={30} className="mx-auto text-slate-300" />
-              <p className="mt-3 text-sm font-bold text-[#102b50]">
+              <p className="mt-3 text-sm font-bold text-[#1d1d47]">
                 QR tidak valid
               </p>
               <p className="mt-1 text-xs text-slate-400">
@@ -227,7 +227,7 @@ export default function MemberScan() {
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Kode Klaim
                   </p>
-                  <p className="mt-2 font-mono text-2xl font-extrabold tracking-[0.2em] text-[#102b50]">
+                  <p className="mt-2 font-mono text-2xl font-extrabold tracking-[0.2em] text-[#1d1d47]">
                     {session.claim_code}
                   </p>
                   <p className="mt-1 flex items-center gap-1 text-[10px] text-slate-400">
@@ -236,7 +236,7 @@ export default function MemberScan() {
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#d7b56d]/30 bg-[#d7b56d]/[0.08] p-4">
+                <div className="rounded-xl border border-[#c7c2f4]/30 bg-[#c7c2f4]/[0.08] p-4">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#9a7331]">
                     Reward
                   </p>
@@ -252,7 +252,7 @@ export default function MemberScan() {
               <div className="flex items-start gap-2 rounded-xl bg-slate-50 p-4">
                 <Sparkles
                   size={16}
-                  className="mt-0.5 shrink-0 text-[#a47e37]"
+                  className="mt-0.5 shrink-0 text-[#40369d]"
                 />
                 <p className="text-[11px] leading-relaxed text-slate-500">
                   Anda juga dapat mengirim kode klaim di atas ke chatbot
@@ -265,7 +265,7 @@ export default function MemberScan() {
                 type="button"
                 onClick={handleClaim}
                 disabled={isClaiming}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] text-sm font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#173d6c] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isClaiming ? (
                   <Loader2 size={18} className="animate-spin" />
@@ -283,7 +283,7 @@ export default function MemberScan() {
                 <CheckCircle2 size={34} />
               </div>
 
-              <h3 className="mt-5 text-lg font-bold text-[#102b50]">
+              <h3 className="mt-5 text-lg font-bold text-[#1d1d47]">
                 Klaim berhasil
               </h3>
               <p className="mt-2 text-xs text-slate-500">
@@ -294,11 +294,11 @@ export default function MemberScan() {
               <div className="mx-auto mt-6 grid max-w-sm grid-cols-2 gap-3">
                 <div className="rounded-xl bg-slate-50 p-4">
                   <p className="text-[10px] text-slate-400">Saldo poin</p>
-                  <p className="mt-1 text-xl font-extrabold text-[#102b50]">
+                  <p className="mt-1 text-xl font-extrabold text-[#1d1d47]">
                     {Number(claimResult.points_balance)}
                   </p>
                 </div>
-                <div className="rounded-xl bg-[#d7b56d]/10 p-4">
+                <div className="rounded-xl bg-[#c7c2f4]/10 p-4">
                   <p className="text-[10px] text-[#9a7331]">Tier</p>
                   <p className="mt-1 text-xl font-extrabold text-[#8d692c]">
                     {claimResult.tier}
@@ -309,7 +309,7 @@ export default function MemberScan() {
               <div className="mt-7 flex flex-col gap-2 sm:flex-row">
                 <Link
                   to="/member/dashboard"
-                  className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[#102b50] text-xs font-bold text-white transition hover:bg-[#173d6c]"
+                  className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[#1d1d47] text-xs font-bold text-white transition hover:bg-[#173d6c]"
                 >
                   Lihat Dashboard
                 </Link>

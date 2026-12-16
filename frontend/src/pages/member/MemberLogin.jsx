@@ -81,14 +81,14 @@ export default function MemberLogin() {
   return (
     <div className="relative flex min-h-screen overflow-hidden bg-[#f6f7f9]">
       {/* Left Visual Panel */}
-      <div className="relative hidden w-[48%] flex-col justify-between overflow-hidden bg-[#102b50] p-12 text-white lg:flex xl:p-16">
+      <div className="relative hidden w-[48%] flex-col justify-between overflow-hidden bg-[#1d1d47] p-12 text-white lg:flex xl:p-16">
         <div className="absolute -right-40 -top-40 h-[500px] w-[500px] rounded-full border border-white/[0.07]" />
         <div className="absolute -right-24 -top-24 h-[350px] w-[350px] rounded-full border border-white/[0.07]" />
-        <div className="absolute -bottom-40 -left-20 h-[450px] w-[450px] rounded-full border border-[#d7b56d]/10" />
+        <div className="absolute -bottom-40 -left-20 h-[450px] w-[450px] rounded-full border border-[#c7c2f4]/10" />
 
         <div className="relative z-10">
           <Link to="/" className="inline-flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#d7b56d] text-[#102b50]">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
               <Crown size={23} />
             </div>
 
@@ -96,7 +96,7 @@ export default function MemberLogin() {
               <h1 className="text-2xl font-extrabold tracking-[0.18em]">
                 BIRONA
               </h1>
-              <p className="text-[9px] font-semibold tracking-[0.25em] text-[#d7b56d]">
+              <p className="text-[9px] font-semibold tracking-[0.25em] text-[#c7c2f4]">
                 MEMBER EXPERIENCE
               </p>
             </div>
@@ -109,14 +109,14 @@ export default function MemberLogin() {
           transition={{ duration: 0.7 }}
           className="relative z-10 max-w-lg"
         >
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#d7b56d]/30 bg-[#d7b56d]/10 px-4 py-2 text-xs font-semibold text-[#e6c77f]">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#c7c2f4]/30 bg-[#c7c2f4]/10 px-4 py-2 text-xs font-semibold text-[#c7c2f4]">
             <Sparkles size={14} />
             Exclusive Member Experience
           </div>
 
           <h2 className="text-4xl font-bold leading-[1.2] tracking-tight xl:text-5xl">
             Lebih dari sekadar pelanggan.
-            <span className="mt-2 block text-[#e0bd75]">
+            <span className="mt-2 block text-[#c7c2f4]">
               Jadilah bagian dari BIRONA.
             </span>
           </h2>
@@ -136,13 +136,13 @@ export default function MemberLogin() {
                 <p className="mt-2 text-lg font-bold">Your rewards await.</p>
               </div>
 
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#d7b56d] text-[#102b50]">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
                 <Crown size={25} />
               </div>
             </div>
 
             <div className="mt-5 flex items-center gap-2 text-xs text-white/55">
-              <ShieldCheck size={15} className="text-[#e0bd75]" />
+              <ShieldCheck size={15} className="text-[#c7c2f4]" />
               Personalized rewards and exclusive benefits
             </div>
           </div>
@@ -155,7 +155,7 @@ export default function MemberLogin() {
 
       {/* Right Login Panel */}
       <div className="relative flex min-h-screen flex-1 items-center justify-center px-5 py-10 sm:px-10 lg:px-14">
-        <div className="absolute left-0 top-0 h-72 w-72 rounded-full bg-[#d7b56d]/[0.08] blur-3xl" />
+        <div className="absolute left-0 top-0 h-72 w-72 rounded-full bg-[#c7c2f4]/[0.08] blur-3xl" />
 
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -165,7 +165,7 @@ export default function MemberLogin() {
         >
           <Link
             to="/"
-            className="mb-10 inline-flex items-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-[#102b50]"
+            className="mb-10 inline-flex items-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-[#1d1d47]"
           >
             <ArrowLeft size={15} />
             Kembali ke halaman utama
@@ -173,15 +173,15 @@ export default function MemberLogin() {
 
           <div className="mb-8 lg:hidden">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#102b50] text-[#e0bd75]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1d1d47] text-[#c7c2f4]">
                 <Crown size={21} />
               </div>
 
               <div>
-                <h1 className="text-xl font-extrabold tracking-[0.15em] text-[#102b50]">
+                <h1 className="text-xl font-extrabold tracking-[0.15em] text-[#1d1d47]">
                   BIRONA
                 </h1>
-                <p className="text-[9px] font-semibold tracking-[0.2em] text-[#b18c45]">
+                <p className="text-[9px] font-semibold tracking-[0.2em] text-[#40369d]">
                   MEMBER EXPERIENCE
                 </p>
               </div>
@@ -189,15 +189,15 @@ export default function MemberLogin() {
           </div>
 
           <div className="mb-8">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#102b50]/[0.07] text-[#102b50]">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1d1d47]/[0.07] text-[#1d1d47]">
               <LockKeyhole size={23} />
             </div>
 
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#b18c45]">
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#40369d]">
               Welcome Back
             </p>
 
-            <h2 className="text-3xl font-bold tracking-tight text-[#102b50]">
+            <h2 className="text-3xl font-bold tracking-tight text-[#1d1d47]">
               Masuk ke akun Anda
             </h2>
 
@@ -231,7 +231,7 @@ export default function MemberLogin() {
                   onChange={handleChange}
                   placeholder="nama@email.com"
                   autoComplete="email"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#b18c45] focus:ring-4 focus:ring-[#d7b56d]/10"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#40369d] focus:ring-4 focus:ring-[#c7c2f4]/10"
                 />
               </div>
             </div>
@@ -248,7 +248,7 @@ export default function MemberLogin() {
 
                 <button
                   type="button"
-                  className="text-[11px] font-semibold text-[#a47e37] hover:text-[#102b50]"
+                  className="text-[11px] font-semibold text-[#40369d] hover:text-[#1d1d47]"
                   onClick={() =>
                     setError('Fitur lupa password akan tersedia setelah Firebase terhubung.')
                   }
@@ -271,14 +271,14 @@ export default function MemberLogin() {
                   onChange={handleChange}
                   placeholder="Masukkan password"
                   autoComplete="current-password"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-12 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#b18c45] focus:ring-4 focus:ring-[#d7b56d]/10"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-12 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#40369d] focus:ring-4 focus:ring-[#c7c2f4]/10"
                 />
 
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#102b50]"
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1d1d47]"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -286,12 +286,12 @@ export default function MemberLogin() {
             </div>
 
             {/* CAPTCHA Simulation */}
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-[#d7b56d]">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-[#c7c2f4]">
               <input
                 type="checkbox"
                 checked={captchaChecked}
                 onChange={(event) => setCaptchaChecked(event.target.checked)}
-                className="h-5 w-5 accent-[#102b50]"
+                className="h-5 w-5 accent-[#1d1d47]"
               />
 
               <span className="flex-1 text-xs font-medium text-slate-600">
@@ -299,7 +299,7 @@ export default function MemberLogin() {
               </span>
 
               <div className="text-right">
-                <ShieldCheck size={23} className="ml-auto text-[#102b50]" />
+                <ShieldCheck size={23} className="ml-auto text-[#1d1d47]" />
                 <p className="mt-1 text-[9px] font-bold text-slate-400">
                   BIRONA VERIFY
                 </p>
@@ -316,7 +316,7 @@ export default function MemberLogin() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] text-sm font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] text-sm font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? 'Memproses...' : 'Masuk ke Member Area'}
               <ArrowRight
@@ -336,7 +336,7 @@ export default function MemberLogin() {
 
           <Link
             to="/member/register"
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#102b50]/20 bg-white text-sm font-bold text-[#102b50] transition hover:border-[#d7b56d] hover:bg-[#d7b56d]/[0.06]"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#1d1d47]/20 bg-white text-sm font-bold text-[#1d1d47] transition hover:border-[#c7c2f4] hover:bg-[#c7c2f4]/[0.06]"
           >
             Daftar Member Baru
             <ArrowRight size={16} />

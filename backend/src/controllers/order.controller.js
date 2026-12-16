@@ -31,10 +31,38 @@ function parseStatus(value) {
 }
 
 async function create(req, res) {
+  const orderType = String(req.body.order_type || "dine_in").trim();
+
+  if (!["dine_in", "takeaway"].includes(orderType)) {
+    throw new AppError("order_type harus dine_in atau takeaway", 400);
+  }
+
+  const tableNumber = String(req.body.table_number || "").trim();
+
+  if (orderType === "dine_in" && !tableNumber) {
+    throw new AppError("Nomor meja wajib diisi untuk pesanan Dine In", 400);
+  }
+
+  if (tableNumber && !/^[a-zA-Z0-9-]{1,10}$/.test(tableNumber)) {
+    throw new AppError(
+      "Nomor meja hanya boleh huruf, angka, atau tanda hubung (maks 10)",
+      400
+    );
+  }
+
+  const paymentMethod = String(req.body.payment_method || "cash").trim();
+
+  if (!["cash", "qris"].includes(paymentMethod)) {
+    throw new AppError("payment_method harus cash atau qris", 400);
+  }
+
   const order = await orderService.createOrder({
     memberId: req.memberId,
     items: req.body.items,
     notes: req.body.notes,
+    tableNumber: orderType === "dine_in" ? tableNumber : "",
+    orderType,
+    paymentMethod,
   });
 
   return ok(res, order, "Pesanan berhasil dibuat", 201);

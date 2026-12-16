@@ -34,6 +34,18 @@ function getOfficeConfig() {
     longitude: envNumber("OFFICE_LNG", null),
     radiusM: envNumber("ATTENDANCE_GEOFENCE_RADIUS_M", 100),
     maxGpsAccuracyM: envNumber("ATTENDANCE_MAX_GPS_ACCURACY_M", 50),
+    // Default false: akurasi GPS rendah tetap dicatat, tidak menolak absensi.
+    // Set ATTENDANCE_ENFORCE_GPS_ACCURACY=true untuk menolak akurasi di atas batas.
+    enforceGpsAccuracy: toBoolean(
+      process.env.ATTENDANCE_ENFORCE_GPS_ACCURACY,
+      false
+    ),
+    // Default false: attendance is allowed from anywhere as long as GPS is captured.
+    // Set ATTENDANCE_ENFORCE_GEOFENCE=true to require attendance within office radius.
+    enforceGeofence: toBoolean(
+      process.env.ATTENDANCE_ENFORCE_GEOFENCE,
+      false
+    ),
     requireOfficeIp: toBoolean(
       process.env.ATTENDANCE_REQUIRE_OFFICE_IP,
       false

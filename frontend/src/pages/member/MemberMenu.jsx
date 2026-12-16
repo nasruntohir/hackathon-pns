@@ -22,11 +22,11 @@ import {
 import {
   PRODUCT_CATEGORIES,
   ORDER_EVENTS,
-  getProducts,
   getCartCount,
   addToCart,
   formatCurrency,
 } from '../../utils/ordering'
+import { getMenus } from '../service/menuService'
 
 const categoryIcons = {
   Semua: UtensilsCrossed,
@@ -34,6 +34,26 @@ const categoryIcons = {
   Minuman: Coffee,
   Snack: ShoppingBag,
   Dessert: Sparkles,
+}
+
+// Menu dari backend diubah ke bentuk produk yang dipakai UI member.
+function toProduct(menu) {
+  const stock = Number(menu.stock) || 0
+
+  return {
+    id: menu.id,
+    name: menu.name || 'Tanpa nama',
+    category: menu.category || 'Makanan',
+    description: menu.description || '',
+    price: Number(menu.price) || 0,
+    image: menu.image_url || '',
+    stock,
+    available: menu.is_available !== false && stock > 0,
+    listed: menu.is_available !== false,
+    featured: Boolean(menu.featured),
+    variants: [],
+    toppings: [],
+  }
 }
 
 function ProductCard({ product, onSelect, index }) {
@@ -65,31 +85,31 @@ function ProductCard({ product, onSelect, index }) {
             }}
           />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-[#102b50]/35 to-transparent opacity-70" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1d1d47]/35 to-transparent opacity-70" />
 
           {product.featured && (
-            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/30 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-[#a17c38] shadow-sm backdrop-blur-md">
+            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/30 bg-white/90 px-2.5 py-1 text-[10px] font-bold text-[#40369d] shadow-sm backdrop-blur-md">
               <Star size={11} fill="currentColor" />
               Best Seller
             </div>
           )}
 
           {!product.available && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#102b50]/60 backdrop-blur-[2px]">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#1d1d47]/60 backdrop-blur-[2px]">
               <span className="rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-700">
                 Stok Habis
               </span>
             </div>
           )}
 
-          <span className="absolute bottom-3 left-3 rounded-full bg-[#102b50]/75 px-3 py-1 text-[10px] font-medium text-white backdrop-blur-md">
+          <span className="absolute bottom-3 left-3 rounded-full bg-[#1d1d47]/75 px-3 py-1 text-[10px] font-medium text-white backdrop-blur-md">
             {product.category}
           </span>
         </div>
 
         <div className="p-4">
           <div className="flex min-h-[45px] items-start justify-between gap-2">
-            <h3 className="text-[14px] font-bold leading-snug text-[#183454] transition-colors group-hover:text-[#a17c38]">
+            <h3 className="text-[14px] font-bold leading-snug text-[#25245f] transition-colors group-hover:text-[#40369d]">
               {product.name}
             </h3>
           </div>
@@ -103,12 +123,15 @@ function ProductCard({ product, onSelect, index }) {
               <p className="text-[9px] font-medium uppercase tracking-wider text-slate-400">
                 Mulai dari
               </p>
-              <p className="mt-0.5 text-[15px] font-extrabold text-[#173657]">
+              <p className="mt-0.5 text-[15px] font-extrabold text-[#25245f]">
                 {formatCurrency(product.price)}
+              </p>
+              <p className="mt-0.5 text-[9px] font-semibold text-slate-400">
+                Sisa {product.stock} pcs
               </p>
             </div>
 
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#102b50] text-[#e4ca8b] transition-all duration-200 group-hover:bg-[#d6bd83] group-hover:text-[#102b50]">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1d1d47] text-[#c7c2f4] transition-all duration-200 group-hover:bg-[#c7c2f4] group-hover:text-[#1d1d47]">
               <Plus size={18} />
             </span>
           </div>
@@ -159,7 +182,7 @@ function ProductModal({ product, onClose, onAdd }) {
 
   return (
     <motion.div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-[#081a30]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-[#0e0a3a]/60 p-0 backdrop-blur-sm sm:items-center sm:p-5"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -181,7 +204,7 @@ function ProductModal({ product, onClose, onAdd }) {
             className="h-full w-full object-cover"
           />
 
-          <div className="absolute inset-0 bg-gradient-to-t from-[#102b50]/70 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#1d1d47]/70 to-transparent" />
 
           <button
             type="button"
@@ -192,7 +215,7 @@ function ProductModal({ product, onClose, onAdd }) {
           </button>
 
           <div className="absolute bottom-5 left-5 right-5">
-            <span className="rounded-full bg-[#d6bd83] px-3 py-1 text-[10px] font-bold text-[#102b50]">
+            <span className="rounded-full bg-[#c7c2f4] px-3 py-1 text-[10px] font-bold text-[#1d1d47]">
               {product.category}
             </span>
             <h2 className="mt-2 text-2xl font-bold text-white">
@@ -206,7 +229,7 @@ function ProductModal({ product, onClose, onAdd }) {
             <p className="text-[12px] leading-relaxed text-slate-500">
               {product.description}
             </p>
-            <p className="mt-2 text-lg font-extrabold text-[#173657]">
+            <p className="mt-2 text-lg font-extrabold text-[#25245f]">
               {formatCurrency(product.price)}
             </p>
           </div>
@@ -215,7 +238,7 @@ function ProductModal({ product, onClose, onAdd }) {
           {product.variants?.length > 0 && (
             <section>
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-[13px] font-bold text-[#183454]">
+                <h3 className="text-[13px] font-bold text-[#25245f]">
                   Pilih Ukuran / Varian
                 </h3>
                 <span className="text-[10px] text-slate-400">
@@ -231,7 +254,7 @@ function ProductModal({ product, onClose, onAdd }) {
                     onClick={() => setVariant(item)}
                     className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition ${
                       variant?.name === item.name
-                        ? 'border-[#b89a5a] bg-[#d6bd83]/10'
+                        ? 'border-[#4f46c8] bg-[#c7c2f4]/10'
                         : 'border-slate-100 hover:border-slate-300'
                     }`}
                   >
@@ -239,7 +262,7 @@ function ProductModal({ product, onClose, onAdd }) {
                       <span
                         className={`flex h-4 w-4 items-center justify-center rounded-full border ${
                           variant?.name === item.name
-                            ? 'border-[#a98846] bg-[#a98846]'
+                            ? 'border-[#4f46c8] bg-[#4f46c8]'
                             : 'border-slate-300'
                         }`}
                       >
@@ -266,7 +289,7 @@ function ProductModal({ product, onClose, onAdd }) {
           {/* Toppings */}
           {product.toppings?.length > 0 && (
             <section>
-              <h3 className="mb-3 text-[13px] font-bold text-[#183454]">
+              <h3 className="mb-3 text-[13px] font-bold text-[#25245f]">
                 Tambahan Topping
               </h3>
 
@@ -283,7 +306,7 @@ function ProductModal({ product, onClose, onAdd }) {
                       onClick={() => toggleTopping(topping)}
                       className={`flex w-full items-center justify-between rounded-xl border p-3.5 text-left transition ${
                         checked
-                          ? 'border-[#b89a5a] bg-[#d6bd83]/10'
+                          ? 'border-[#4f46c8] bg-[#c7c2f4]/10'
                           : 'border-slate-100 hover:border-slate-300'
                       }`}
                     >
@@ -291,7 +314,7 @@ function ProductModal({ product, onClose, onAdd }) {
                         <span
                           className={`flex h-4 w-4 items-center justify-center rounded border ${
                             checked
-                              ? 'border-[#a98846] bg-[#a98846]'
+                              ? 'border-[#4f46c8] bg-[#4f46c8]'
                               : 'border-slate-300'
                           }`}
                         >
@@ -316,7 +339,7 @@ function ProductModal({ product, onClose, onAdd }) {
 
           {/* Notes */}
           <section>
-            <h3 className="mb-2 text-[13px] font-bold text-[#183454]">
+            <h3 className="mb-2 text-[13px] font-bold text-[#25245f]">
               Catatan Pesanan
               <span className="ml-1 font-normal text-slate-400">
                 (Opsional)
@@ -329,7 +352,7 @@ function ProductModal({ product, onClose, onAdd }) {
               maxLength={150}
               rows={3}
               placeholder="Contoh: Jangan terlalu pedas, saus dipisah..."
-              className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-3 text-[12px] outline-none transition focus:border-[#b89a5a] focus:bg-white"
+              className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 p-3 text-[12px] outline-none transition focus:border-[#4f46c8] focus:bg-white"
             />
             <p className="mt-1 text-right text-[10px] text-slate-400">
               {notes.length}/150 karakter
@@ -339,7 +362,7 @@ function ProductModal({ product, onClose, onAdd }) {
           {/* Quantity */}
           <section className="flex items-center justify-between">
             <div>
-              <h3 className="text-[13px] font-bold text-[#183454]">
+              <h3 className="text-[13px] font-bold text-[#25245f]">
                 Jumlah Pesanan
               </h3>
               <p className="mt-0.5 text-[10px] text-slate-400">
@@ -356,14 +379,18 @@ function ProductModal({ product, onClose, onAdd }) {
                 <Minus size={15} />
               </button>
 
-              <span className="min-w-5 text-center text-sm font-bold text-[#183454]">
+              <span className="min-w-5 text-center text-sm font-bold text-[#25245f]">
                 {quantity}
               </span>
 
               <button
                 type="button"
-                onClick={() => setQuantity((value) => Math.min(99, value + 1))}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#102b50] text-white transition hover:bg-[#24466f]"
+                onClick={() =>
+                  setQuantity((value) =>
+                    Math.min(product.stock || 99, value + 1)
+                  )
+                }
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1d1d47] text-white transition hover:bg-[#342a91]"
               >
                 <Plus size={15} />
               </button>
@@ -376,7 +403,7 @@ function ProductModal({ product, onClose, onAdd }) {
               <span className="text-[12px] font-medium text-slate-500">
                 Total Pesanan
               </span>
-              <span className="text-xl font-extrabold text-[#173657]">
+              <span className="text-xl font-extrabold text-[#25245f]">
                 {formatCurrency(totalPrice * quantity)}
               </span>
             </div>
@@ -384,10 +411,15 @@ function ProductModal({ product, onClose, onAdd }) {
             <button
               type="button"
               onClick={handleAdd}
-              disabled={added}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#102b50] py-3.5 text-[12px] font-bold text-white shadow-lg shadow-[#102b50]/15 transition hover:bg-[#1c416b] active:scale-[0.98] disabled:bg-emerald-600"
+              disabled={added || !product.available}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] py-3.5 text-[12px] font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#342a91] active:scale-[0.98] disabled:bg-emerald-600"
             >
-              {added ? (
+              {!product.available ? (
+                <>
+                  <X size={17} />
+                  Stok Habis
+                </>
+              ) : added ? (
                 <>
                   <Check size={17} />
                   Berhasil Ditambahkan
@@ -409,6 +441,8 @@ function ProductModal({ product, onClose, onAdd }) {
 
 export default function MemberMenu() {
   const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [cartCount, setCartCount] = useState(0)
   const [activeCategory, setActiveCategory] = useState('Semua')
   const [search, setSearch] = useState('')
@@ -416,27 +450,31 @@ export default function MemberMenu() {
   const [showFeaturedOnly, setShowFeaturedOnly] = useState(false)
   const [notice, setNotice] = useState('')
 
-  const loadProducts = () => {
-    setProducts(getProducts())
-    setCartCount(getCartCount())
+  const loadProducts = async () => {
+    setLoading(true)
+    setLoadError('')
+
+    try {
+      const menus = await getMenus()
+      setProducts(menus.map(toProduct))
+    } catch (error) {
+      setLoadError(error.message || 'Gagal memuat menu.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
     loadProducts()
-
-    const handleProductsUpdate = () => {
-      setProducts(getProducts())
-    }
+    setCartCount(getCartCount())
 
     const handleCartUpdate = () => {
       setCartCount(getCartCount())
     }
 
-    window.addEventListener(ORDER_EVENTS.products, handleProductsUpdate)
     window.addEventListener(ORDER_EVENTS.cart, handleCartUpdate)
 
     return () => {
-      window.removeEventListener(ORDER_EVENTS.products, handleProductsUpdate)
       window.removeEventListener(ORDER_EVENTS.cart, handleCartUpdate)
     }
   }, [])
@@ -455,7 +493,7 @@ export default function MemberMenu() {
         !showFeaturedOnly || product.featured
 
       return (
-        product.available &&
+        product.listed &&
         matchesCategory &&
         matchesSearch &&
         matchesFeatured
@@ -490,13 +528,13 @@ export default function MemberMenu() {
     <div className="mx-auto max-w-[1400px] space-y-7 pb-10">
 
       {/* Header */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#102b50] px-6 py-8 text-white shadow-xl shadow-[#102b50]/10 md:px-9 md:py-10">
-        <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-[#d6bd83]/15 blur-3xl" />
+      <section className="relative overflow-hidden rounded-[24px] bg-[#1d1d47] px-6 py-8 text-white shadow-xl shadow-[#1d1d47]/10 md:px-9 md:py-10">
+        <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-32 right-1/3 h-64 w-64 rounded-full bg-blue-400/10 blur-3xl" />
 
         <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="max-w-xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#d6bd83]/25 bg-[#d6bd83]/10 px-3 py-1.5">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[#c7c2f4]/25 bg-[#c7c2f4]/10 px-3 py-1.5">
               <Sparkles size={13} className="text-[#e6ca8a]" />
               <span className="text-[10px] font-bold uppercase tracking-[1.5px] text-[#e6ca8a]">
                 BIRONA Online Ordering
@@ -514,11 +552,11 @@ export default function MemberMenu() {
 
             <div className="mt-5 flex flex-wrap items-center gap-4 text-[11px] text-slate-300">
               <span className="flex items-center gap-1.5">
-                <Clock size={14} className="text-[#d6bd83]" />
+                <Clock size={14} className="text-[#c7c2f4]" />
                 Pemesanan praktis
               </span>
               <span className="flex items-center gap-1.5">
-                <UtensilsCrossed size={14} className="text-[#d6bd83]" />
+                <UtensilsCrossed size={14} className="text-[#c7c2f4]" />
                 Menu pilihan
               </span>
             </div>
@@ -537,10 +575,10 @@ export default function MemberMenu() {
               </p>
             </div>
 
-            <div className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#d6bd83] text-[#102b50]">
+            <div className="relative flex h-11 w-11 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
               <ShoppingCart size={20} />
               {cartCount > 0 && (
-                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#102b50] bg-red-500 px-1 text-[9px] font-bold text-white">
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[#1d1d47] bg-red-500 px-1 text-[9px] font-bold text-white">
                   {cartCount}
                 </span>
               )}
@@ -555,12 +593,12 @@ export default function MemberMenu() {
           <div className="mb-4 flex items-end justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <Star size={16} className="text-[#b28d4c]" fill="currentColor" />
-                <span className="text-[10px] font-bold uppercase tracking-[1.5px] text-[#a17c38]">
+                <Star size={16} className="text-[#40369d]" fill="currentColor" />
+                <span className="text-[10px] font-bold uppercase tracking-[1.5px] text-[#40369d]">
                   Pilihan Spesial
                 </span>
               </div>
-              <h2 className="mt-1 text-xl font-bold text-[#183454]">
+              <h2 className="mt-1 text-xl font-bold text-[#25245f]">
                 Menu Favorit
               </h2>
             </div>
@@ -583,10 +621,10 @@ export default function MemberMenu() {
       <section>
         <div className="mb-5 flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-[#a17c38]">
+            <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-[#40369d]">
               Explore Our Menu
             </p>
-            <h2 className="mt-1 text-xl font-bold text-[#183454]">
+            <h2 className="mt-1 text-xl font-bold text-[#25245f]">
               Semua Menu
             </h2>
             <p className="mt-1 text-[11px] text-slate-400">
@@ -605,7 +643,7 @@ export default function MemberMenu() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Cari menu..."
-                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-[12px] outline-none transition focus:border-[#b89a5a] sm:w-[220px]"
+                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-[12px] outline-none transition focus:border-[#4f46c8] sm:w-[220px]"
               />
             </div>
 
@@ -614,7 +652,7 @@ export default function MemberMenu() {
               onClick={() => setShowFeaturedOnly((value) => !value)}
               className={`flex h-11 items-center justify-center gap-2 rounded-xl border px-4 text-[11px] font-semibold transition ${
                 showFeaturedOnly
-                  ? 'border-[#b89a5a] bg-[#d6bd83]/15 text-[#946f2f]'
+                  ? 'border-[#4f46c8] bg-[#c7c2f4]/15 text-[#40369d]'
                   : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
               }`}
             >
@@ -637,8 +675,8 @@ export default function MemberMenu() {
                 onClick={() => setActiveCategory(category)}
                 className={`flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2.5 text-[11px] font-semibold transition ${
                   active
-                    ? 'border-[#102b50] bg-[#102b50] text-white shadow-md shadow-[#102b50]/10'
-                    : 'border-slate-200 bg-white text-slate-500 hover:border-[#d6bd83] hover:text-[#a17c38]'
+                    ? 'border-[#1d1d47] bg-[#1d1d47] text-white shadow-md shadow-[#1d1d47]/10'
+                    : 'border-slate-200 bg-white text-slate-500 hover:border-[#c7c2f4] hover:text-[#40369d]'
                 }`}
               >
                 <Icon size={14} />
@@ -649,7 +687,22 @@ export default function MemberMenu() {
         </div>
 
         {/* Product Grid */}
-        {filteredProducts.length > 0 ? (
+        {loading ? (
+          <div className="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center text-[11px] text-slate-400">
+            Memuat menu...
+          </div>
+        ) : loadError ? (
+          <div className="rounded-2xl border border-red-100 bg-red-50 px-5 py-10 text-center">
+            <p className="text-[11px] font-semibold text-red-600">{loadError}</p>
+            <button
+              type="button"
+              onClick={loadProducts}
+              className="mt-3 text-[11px] font-bold text-red-700 hover:underline"
+            >
+              Coba lagi
+            </button>
+          </div>
+        ) : filteredProducts.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filteredProducts.map((product, index) => (
               <ProductCard
@@ -665,23 +718,27 @@ export default function MemberMenu() {
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-50 text-slate-400">
               <Search size={23} />
             </div>
-            <h3 className="mt-4 text-sm font-bold text-[#183454]">
-              Menu Tidak Ditemukan
+            <h3 className="mt-4 text-sm font-bold text-[#25245f]">
+              {products.length === 0 ? 'Belum Ada Menu' : 'Menu Tidak Ditemukan'}
             </h3>
             <p className="mt-1 text-[11px] text-slate-400">
-              Coba kata kunci atau kategori yang berbeda.
+              {products.length === 0
+                ? 'Menu akan tampil di sini setelah diupload oleh karyawan atau manager.'
+                : 'Coba kata kunci atau kategori yang berbeda.'}
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('')
-                setActiveCategory('Semua')
-                setShowFeaturedOnly(false)
-              }}
-              className="mt-4 text-[11px] font-bold text-[#a17c38] hover:underline"
-            >
-              Reset Filter
-            </button>
+            {products.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('')
+                  setActiveCategory('Semua')
+                  setShowFeaturedOnly(false)
+                }}
+                className="mt-4 text-[11px] font-bold text-[#40369d] hover:underline"
+              >
+                Reset Filter
+              </button>
+            )}
           </div>
         )}
       </section>
@@ -691,10 +748,10 @@ export default function MemberMenu() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="sticky bottom-4 z-20 flex items-center justify-between gap-4 rounded-2xl border border-[#d6bd83]/20 bg-[#102b50] p-4 text-white shadow-2xl shadow-[#102b50]/20"
+          className="sticky bottom-20 z-20 flex items-center justify-between gap-4 rounded-2xl border border-[#c7c2f4]/20 bg-[#1d1d47] p-4 text-white shadow-2xl shadow-[#1d1d47]/20 lg:bottom-4"
         >
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#d6bd83] text-[#102b50]">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
               <ShoppingCart size={19} />
             </div>
             <div>
@@ -709,7 +766,7 @@ export default function MemberMenu() {
 
           <Link
             to="/member/cart"
-            className="flex items-center gap-2 rounded-xl bg-[#d6bd83] px-4 py-3 text-[11px] font-bold text-[#102b50] transition hover:bg-[#e7cb8b]"
+            className="flex items-center gap-2 rounded-xl bg-[#c7c2f4] px-4 py-3 text-[11px] font-bold text-[#1d1d47] transition hover:bg-[#d8d4fa]"
           >
             Lihat Keranjang
             <ArrowRight size={15} />
@@ -724,7 +781,7 @@ export default function MemberMenu() {
             initial={{ opacity: 0, y: 15, x: 15 }}
             animate={{ opacity: 1, y: 0, x: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            className="fixed bottom-6 right-6 z-[120] flex max-w-[calc(100vw-48px)] items-center gap-3 rounded-xl border border-emerald-100 bg-white px-4 py-3.5 shadow-xl"
+            className="fixed bottom-24 right-4 z-[120] flex max-w-[calc(100vw-32px)] items-center gap-3 rounded-xl border border-emerald-100 bg-white px-4 py-3.5 shadow-xl lg:bottom-6 lg:right-6 lg:max-w-[calc(100vw-48px)]"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <Check size={17} />

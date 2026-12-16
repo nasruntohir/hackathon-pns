@@ -18,6 +18,47 @@ function parsePrice(value, label) {
   return price;
 }
 
+function parseStock(value) {
+  const stock = Number(value);
+
+  if (!Number.isInteger(stock) || stock < 0) {
+    throw new AppError("stock (pcs) harus bilangan bulat >= 0", 400);
+  }
+
+  return stock;
+}
+
+// Bahan baku menu harus berasal dari stok yang sudah diinput
+// di halaman Input Stok (divalidasi ulang oleh hpp.service).
+function parseIngredients(value) {
+  if (!Array.isArray(value)) {
+    throw new AppError("ingredients harus berupa array", 400);
+  }
+
+  const normalized = value.map((raw) => {
+    const materialId = String(
+      raw?.material_id || raw?.materialId || ""
+    ).trim();
+    const qty = Number(raw?.qty);
+
+    if (!materialId) {
+      throw new AppError("material_id bahan wajib diisi", 400);
+    }
+
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new AppError("Jumlah bahan harus lebih dari 0", 400);
+    }
+
+    return { material_id: materialId, qty };
+  });
+
+  if (!normalized.length) {
+    throw new AppError("Tambahkan minimal 1 bahan baku untuk menu", 400);
+  }
+
+  return normalized;
+}
+
 function parseMenuPatch(body) {
   const patch = {};
 
@@ -35,10 +76,8 @@ function parseMenuPatch(body) {
   if (body.is_available !== undefined) {
     patch.is_available = Boolean(body.is_available);
   }
-
-  if (!Object.keys(patch).length) {
-    throw new AppError("Tidak ada data yang diubah", 400);
-  }
+  if (body.stock !== undefined) patch.stock = parseStock(body.stock);
+  if (body.featured !== undefined) patch.featured = Boolean(body.featured);
 
   return patch;
 }
@@ -64,23 +103,33 @@ async function create(req, res) {
     price: parsePrice(req.body.price, "price"),
     category: req.body.category,
     imageUrl: req.body.image_url,
+    stock: parseStock(req.body.stock ?? 0),
+    featured: Boolean(req.body.featured),
+    ingredients: parseIngredients(req.body.ingredients),
   });
 
   return ok(res, menu, "Menu berhasil dibuat", 201);
 }
 
 async function update(req, res) {
-  const menu = await menuService.updateMenu(
-    req.params.id,
-    parseMenuPatch(req.body)
-  );
+  const patch = parseMenuPatch(req.body);
+  const ingredients =
+    req.body.ingredients !== undefined
+      ? parseIngredients(req.body.ingredients)
+      : undefined;
+
+  if (!Object.keys(patch).length && !ingredients) {
+    throw new AppError("Tidak ada data yang diubah", 400);
+  }
+
+  const menu = await menuService.updateMenu(req.params.id, patch, ingredients);
 
   return ok(res, menu, "Menu berhasil diperbarui");
 }
 
 async function remove(req, res) {
-  const menu = await menuService.deactivateMenu(req.params.id);
-  return ok(res, menu, "Menu berhasil dinonaktifkan");
+  const menu = await menuService.deleteMenu(req.params.id);
+  return ok(res, menu, "Menu berhasil dihapus");
 }
 
 module.exports = { list, detail, create, update, remove };

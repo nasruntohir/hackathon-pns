@@ -12,7 +12,6 @@ const firebaseDb = require("./config/firebase");
 
 const authRoutes = require("./routes/auth.routes");
 const employeeAuthRoutes = require("./routes/employee-auth.routes");
-const deviceRoutes = require("./routes/device.routes");
 
 const memberRoutes = require("./routes/member.routes");
 const chatbotRoutes = require("./routes/chatbot.routes");
@@ -23,6 +22,10 @@ const menuRoutes = require("./routes/menu.routes");
 const orderRoutes = require("./routes/order.routes");
 const sopRoutes = require("./routes/sop.routes");
 const dashboardRoutes = require("./routes/dashboard.routes");
+const inventoryRoutes = require("./routes/inventory.routes");
+const hppRoutes = require("./routes/hpp.routes");
+const forecastRoutes = require("./routes/forecast.routes");
+const financeRoutes = require("./routes/finance.routes");
 
 const { fail } = require("./utils/response");
 
@@ -126,7 +129,6 @@ app.get("/api/test-firebase", async (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/auth", employeeAuthRoutes);
-app.use("/api/auth/device", deviceRoutes);
 
 // ==========================================
 // APPLICATION MODULES
@@ -141,6 +143,10 @@ app.use("/api/menus", menuRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/sop", sopRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/inventory", inventoryRoutes);
+app.use("/api/hpp", hppRoutes);
+app.use("/api/forecast", forecastRoutes);
+app.use("/api/finance", financeRoutes);
 
 // ==========================================
 // 404 - NOT FOUND

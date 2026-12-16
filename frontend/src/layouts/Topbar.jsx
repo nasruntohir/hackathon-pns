@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bell, ChevronDown, LogOut, Menu, Search } from 'lucide-react'
 import { getSession, logout } from '../pages/auth/birona-auth'
+import { clearSession, getCachedMember } from '../pages/service/memberService'
 
 export default function Topbar({ role = 'manager', onOpenMenu }) {
   const navigate = useNavigate()
   const isManager = role === 'manager'
-  const user = getSession()?.user
+  const isMember = role === 'member'
+  const sessionUser = getSession()?.user
+  const member = isMember ? getCachedMember() : null
+  const user = isMember
+    ? { name: member?.name, email: member?.email }
+    : sessionUser
 
   const [open, setOpen] = useState(false)
   const boxRef = useRef(null)
@@ -25,8 +31,14 @@ export default function Topbar({ role = 'manager', onOpenMenu }) {
     }
   }, [open])
 
-  const roleLabel = isManager ? 'Manager' : 'Karyawan'
-  const roleBadge = isManager ? 'Administrator' : 'Employee'
+  const roleLabel = isManager ? 'Manager' : isMember ? 'Member' : 'Karyawan'
+  const roleBadge = isManager
+    ? 'Administrator'
+    : isMember
+      ? member?.tier
+        ? `${String(member.tier).replace(/\s*member$/i, '')} Member`
+        : 'Member BIRONA'
+      : 'Employee'
   const initials = (user?.name || roleLabel)
     .split(' ')
     .slice(0, 2)
@@ -42,6 +54,12 @@ export default function Topbar({ role = 'manager', onOpenMenu }) {
   })
 
   async function handleLogout() {
+    if (isMember) {
+      clearSession()
+      navigate('/member/login', { replace: true })
+      return
+    }
+
     await logout()
     navigate('/', { replace: true })
   }

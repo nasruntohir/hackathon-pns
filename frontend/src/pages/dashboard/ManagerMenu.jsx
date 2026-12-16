@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
@@ -18,55 +17,31 @@ import {
   Save,
   Tags,
   RefreshCw,
+  Boxes,
 } from 'lucide-react'
 
+import { PRODUCT_CATEGORIES, formatCurrency } from '../../utils/ordering'
 import {
-  PRODUCT_CATEGORIES,
-  ORDER_EVENTS,
-  getProducts,
-  addProduct,
-  updateProduct,
-  deleteProduct,
-  formatCurrency,
-} from '../../utils/ordering'
+  getMenus,
+  createMenu,
+  updateMenu,
+  deleteMenu,
+} from '../service/menuService'
+import { getInventory } from '../service/stockService'
+import { getErrorMessage } from '../service/api'
+
+const emptyIngredient = { material_id: '', qty: '' }
 
 const emptyForm = {
   name: '',
   category: 'Makanan',
   description: '',
   price: '',
+  stock: '',
   image: '',
   available: true,
   featured: false,
-  variants: 'Regular:0\nLarge:10000',
-  toppings: 'Telur:5000\nExtra Sambal:3000',
-}
-
-function parseOptions(value) {
-  return value
-    .split('\n')
-    .map((line) => {
-      const separatorIndex = line.lastIndexOf(':')
-      if (separatorIndex === -1) return null
-
-      const name = line.slice(0, separatorIndex).trim()
-      const price = Number(
-        line.slice(separatorIndex + 1).trim()
-      )
-
-      if (!name || !Number.isFinite(price) || price < 0) {
-        return null
-      }
-
-      return { name, price }
-    })
-    .filter(Boolean)
-}
-
-function optionsToText(options = []) {
-  return options
-    .map((option) => `${option.name}:${option.price}`)
-    .join('\n')
+  ingredients: [{ ...emptyIngredient }],
 }
 
 function getCategoryIcon(category) {
@@ -76,10 +51,72 @@ function getCategoryIcon(category) {
   return Utensils
 }
 
-function ProductModal({ product, onClose, onSave }) {
+// Ubah menu dari backend ke bentuk yang dipakai kartu produk.
+function toProduct(menu) {
+  return {
+    id: menu.id,
+    name: menu.name || 'Tanpa nama',
+    category: menu.category || 'Makanan',
+    description: menu.description || '',
+    price: Number(menu.price) || 0,
+    stock: Number(menu.stock) || 0,
+    image: menu.image_url || '',
+    available: menu.is_available !== false,
+    featured: Boolean(menu.featured),
+    ingredients: Array.isArray(menu.ingredients) ? menu.ingredients : [],
+  }
+}
+
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024
+
+// Ubah file foto menjadi data URL terkompresi agar bisa dikirim
+// bersama data menu dan tampil di halaman member.
+function readImageFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      reject(new Error('File harus berupa gambar (JPG, PNG, atau WebP).'))
+      return
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      reject(new Error('Ukuran gambar maksimal 4MB.'))
+      return
+    }
+
+    const reader = new FileReader()
+
+    reader.onload = () => {
+      const image = new Image()
+
+      image.onload = () => {
+        const maxDimension = 900
+        const scale = Math.min(
+          1,
+          maxDimension / Math.max(image.width, image.height),
+        )
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(Math.round(image.width * scale), 1)
+        canvas.height = Math.max(Math.round(image.height * scale), 1)
+
+        const context = canvas.getContext('2d')
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.8))
+      }
+
+      image.onerror = () => reject(new Error('Gambar tidak dapat dibaca.'))
+      image.src = reader.result
+    }
+
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function ProductModal({ product, materials, onClose, onSave }) {
   const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
     if (product) {
@@ -88,11 +125,16 @@ function ProductModal({ product, onClose, onSave }) {
         category: product.category || 'Makanan',
         description: product.description || '',
         price: String(product.price ?? ''),
+        stock: String(product.stock ?? ''),
         image: product.image || '',
         available: product.available ?? true,
         featured: product.featured ?? false,
-        variants: optionsToText(product.variants),
-        toppings: optionsToText(product.toppings),
+        ingredients: product.ingredients?.length
+          ? product.ingredients.map((ingredient) => ({
+              material_id: ingredient.material_id || '',
+              qty: String(ingredient.qty ?? ''),
+            }))
+          : [{ ...emptyIngredient }],
       })
     } else {
       setForm(emptyForm)
@@ -106,11 +148,57 @@ function ProductModal({ product, onClose, onSave }) {
     }))
   }
 
-  const handleSubmit = (event) => {
+  const setIngredient = (index, field, value) => {
+    setForm((previous) => ({
+      ...previous,
+      ingredients: previous.ingredients.map((ingredient, position) =>
+        position === index ? { ...ingredient, [field]: value } : ingredient
+      ),
+    }))
+  }
+
+  const addIngredient = () => {
+    setForm((previous) => ({
+      ...previous,
+      ingredients: [...previous.ingredients, { ...emptyIngredient }],
+    }))
+  }
+
+  const removeIngredient = (index) => {
+    setForm((previous) => ({
+      ...previous,
+      ingredients:
+        previous.ingredients.length > 1
+          ? previous.ingredients.filter((_, position) => position !== index)
+          : [{ ...emptyIngredient }],
+    }))
+  }
+
+  const handleImageUpload = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+
+    if (!file) return
+
+    setError('')
+    setUploading(true)
+
+    try {
+      const dataUrl = await readImageFile(file)
+      setField('image', dataUrl)
+    } catch (uploadError) {
+      setError(uploadError.message)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  const handleSubmit = async (event) => {
     event.preventDefault()
     setError('')
 
     const price = Number(form.price)
+    const stock = Number(form.stock)
 
     if (!form.name.trim()) {
       setError('Nama produk wajib diisi.')
@@ -122,46 +210,66 @@ function ProductModal({ product, onClose, onSave }) {
       return
     }
 
+    if (
+      form.stock === '' ||
+      !Number.isInteger(stock) ||
+      stock < 0
+    ) {
+      setError('Jumlah pcs harus bilangan bulat 0 atau lebih.')
+      return
+    }
+
     if (!form.image.trim()) {
-      setError('Masukkan URL gambar produk.')
+      setError('Upload foto produk dari galeri atau tempel URL gambar.')
       return
     }
 
-    const variants = parseOptions(form.variants)
-    const toppings = parseOptions(form.toppings)
+    const ingredients = form.ingredients
+      .filter(
+        (ingredient) =>
+          ingredient.material_id || String(ingredient.qty).trim()
+      )
+      .map((ingredient) => ({
+        material_id: ingredient.material_id,
+        qty: Number(ingredient.qty),
+      }))
 
-    if (form.variants.trim() && !variants.length) {
-      setError('Format varian tidak valid. Gunakan format Nama:Harga.')
+    if (!ingredients.length) {
+      setError('Tambahkan minimal 1 bahan baku untuk menu.')
       return
     }
 
-    if (form.toppings.trim() && !toppings.length) {
-      setError('Format topping tidak valid. Gunakan format Nama:Harga.')
+    if (
+      ingredients.some(
+        (ingredient) =>
+          !ingredient.material_id ||
+          !Number.isFinite(ingredient.qty) ||
+          ingredient.qty <= 0
+      )
+    ) {
+      setError('Lengkapi pilihan bahan baku dan jumlahnya.')
       return
     }
 
     setSaving(true)
 
-    const payload = {
-      name: form.name.trim(),
-      category: form.category,
-      description: form.description.trim(),
-      price,
-      image: form.image.trim(),
-      available: form.available,
-      featured: form.featured,
-      variants,
-      toppings,
-    }
-
-    const success = onSave(payload)
-
-    setSaving(false)
-
-    if (success) {
+    try {
+      await onSave({
+        name: form.name.trim(),
+        category: form.category,
+        description: form.description.trim(),
+        price,
+        stock,
+        image_url: form.image.trim(),
+        is_available: form.available,
+        featured: form.featured,
+        ingredients,
+      })
       onClose()
-    } else {
-      setError('Produk gagal disimpan. Periksa kapasitas penyimpanan browser.')
+    } catch (saveError) {
+      setError(getErrorMessage(saveError))
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -180,10 +288,10 @@ function ProductModal({ product, onClose, onSave }) {
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#b18c45]">
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#40369d]">
               Product Management
             </p>
-            <h2 className="mt-1 text-lg font-bold text-[#102b50]">
+            <h2 className="mt-1 text-lg font-bold text-[#1d1d47]">
               {product ? 'Edit Produk' : 'Tambah Produk Baru'}
             </h2>
           </div>
@@ -208,7 +316,7 @@ function ProductModal({ product, onClose, onSave }) {
                   value={form.name}
                   onChange={(event) => setField('name', event.target.value)}
                   placeholder="Contoh: Signature Chicken Rice"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none transition focus:border-[#b18c45]"
+                  className="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none transition focus:border-[#40369d]"
                 />
               </div>
 
@@ -219,7 +327,7 @@ function ProductModal({ product, onClose, onSave }) {
                 <select
                   value={form.category}
                   onChange={(event) => setField('category', event.target.value)}
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#b18c45]"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#40369d]"
                 >
                   {PRODUCT_CATEGORIES.map((category) => (
                     <option key={category} value={category}>
@@ -231,7 +339,7 @@ function ProductModal({ product, onClose, onSave }) {
 
               <div>
                 <label className="mb-2 block text-xs font-semibold text-slate-600">
-                  Harga Dasar (Rp) *
+                  Harga (Rp) *
                 </label>
                 <input
                   type="number"
@@ -239,8 +347,29 @@ function ProductModal({ product, onClose, onSave }) {
                   value={form.price}
                   onChange={(event) => setField('price', event.target.value)}
                   placeholder="35000"
-                  className="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-[#b18c45]"
+                  className="h-11 w-full rounded-xl border border-slate-200 px-4 text-sm outline-none focus:border-[#40369d]"
                 />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-xs font-semibold text-slate-600">
+                  Jumlah Pcs *
+                </label>
+                <div className="relative">
+                  <Boxes
+                    size={16}
+                    className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.stock}
+                    onChange={(event) => setField('stock', event.target.value)}
+                    placeholder="20"
+                    className="h-11 w-full rounded-xl border border-slate-200 pl-10 pr-4 text-sm outline-none focus:border-[#40369d]"
+                  />
+                </div>
               </div>
 
               <div className="sm:col-span-2">
@@ -252,15 +381,105 @@ function ProductModal({ product, onClose, onSave }) {
                   value={form.description}
                   onChange={(event) => setField('description', event.target.value)}
                   placeholder="Jelaskan produk secara singkat..."
-                  className="w-full resize-none rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-[#b18c45]"
+                  className="w-full resize-none rounded-xl border border-slate-200 p-3 text-sm outline-none focus:border-[#40369d]"
                 />
               </div>
 
               <div className="sm:col-span-2">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Bahan Baku Menu *
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={addIngredient}
+                    className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-bold text-[#40369d] transition hover:bg-slate-50"
+                  >
+                    <Plus size={12} />
+                    Tambah Bahan
+                  </button>
+                </div>
+
+                {materials.length === 0 ? (
+                  <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-[10px] leading-relaxed text-amber-700">
+                    Belum ada bahan baku. Tambahkan dulu di halaman Input Stok
+                    agar bisa dipakai pada menu.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {form.ingredients.map((ingredient, index) => (
+                      <div key={index} className="flex gap-2">
+                        <select
+                          value={ingredient.material_id}
+                          onChange={(event) =>
+                            setIngredient(index, 'material_id', event.target.value)
+                          }
+                          className="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-[#40369d]"
+                        >
+                          <option value="">Pilih bahan baku</option>
+                          {materials.map((material) => (
+                            <option key={material.id} value={material.id}>
+                              {material.name} ({material.unit}) · sisa{' '}
+                              {material.quantity}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={ingredient.qty}
+                          onChange={(event) =>
+                            setIngredient(index, 'qty', event.target.value)
+                          }
+                          placeholder="Qty"
+                          className="h-11 w-24 rounded-xl border border-slate-200 px-3 text-xs outline-none focus:border-[#40369d]"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => removeIngredient(index)}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-400 transition hover:bg-slate-50"
+                          aria-label="Hapus bahan"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-2 text-[10px] text-slate-400">
+                  Stok bahan baku otomatis berkurang setiap menu ini dipesan.
+                </p>
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="mb-2 block text-xs font-semibold text-slate-600">
-                  URL Gambar Produk *
+                  Foto Produk *
                 </label>
-                <div className="relative">
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#b9b3ee] bg-[#f7f6ff] px-4 text-xs font-bold text-[#40369d] transition hover:bg-[#efedff]">
+                    <ImagePlus size={16} />
+                    {uploading ? 'Memproses foto...' : 'Upload dari Galeri'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImageUpload}
+                      disabled={uploading}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <span className="text-[10px] text-slate-400">
+                    atau tempel URL gambar di bawah
+                  </span>
+                </div>
+
+                <div className="relative mt-2">
                   <ImagePlus
                     size={17}
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -269,12 +488,12 @@ function ProductModal({ product, onClose, onSave }) {
                     value={form.image}
                     onChange={(event) => setField('image', event.target.value)}
                     placeholder="https://images.unsplash.com/..."
-                    className="h-11 w-full rounded-xl border border-slate-200 pl-10 pr-4 text-sm outline-none focus:border-[#b18c45]"
+                    className="h-11 w-full rounded-xl border border-slate-200 pl-10 pr-4 text-sm outline-none focus:border-[#40369d]"
                   />
                 </div>
 
                 {form.image && (
-                  <div className="mt-3 h-40 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                  <div className="relative mt-3 h-40 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                     <img
                       src={form.image}
                       alt="Preview produk"
@@ -283,69 +502,43 @@ function ProductModal({ product, onClose, onSave }) {
                         event.currentTarget.style.display = 'none'
                       }}
                     />
+                    <button
+                      type="button"
+                      onClick={() => setField('image', '')}
+                      className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow hover:bg-white"
+                      aria-label="Hapus foto"
+                    >
+                      <X size={15} />
+                    </button>
                   </div>
                 )}
                 <p className="mt-2 text-[10px] text-slate-400">
-                  Gunakan URL gambar publik yang dapat diakses browser.
+                  Foto akan tampil di halaman menu member. Format JPG/PNG, maksimal 4MB.
                 </p>
               </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="mb-2 block text-xs font-semibold text-slate-600">
-                  Varian Produk
-                </label>
-                <textarea
-                  rows={5}
-                  value={form.variants}
-                  onChange={(event) => setField('variants', event.target.value)}
-                  placeholder={'Regular:0\nLarge:10000'}
-                  className="w-full resize-none rounded-xl border border-slate-200 p-3 font-mono text-xs outline-none focus:border-[#b18c45]"
-                />
-                <p className="mt-1.5 text-[10px] text-slate-400">
-                  Satu baris per varian. Format: Nama:Harga
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-xs font-semibold text-slate-600">
-                  Topping Tambahan
-                </label>
-                <textarea
-                  rows={5}
-                  value={form.toppings}
-                  onChange={(event) => setField('toppings', event.target.value)}
-                  placeholder={'Telur:5000\nExtra Sambal:3000'}
-                  className="w-full resize-none rounded-xl border border-slate-200 p-3 font-mono text-xs outline-none focus:border-[#b18c45]"
-                />
-                <p className="mt-1.5 text-[10px] text-slate-400">
-                  Satu baris per topping. Format: Nama:Harga
-                </p>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 p-4">
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
                 <div>
-                  <p className="text-xs font-bold text-[#102b50]">
-                    Produk Tersedia
+                  <p className="text-xs font-bold text-[#1d1d47]">
+                    Tersedia
                   </p>
                   <p className="mt-1 text-[10px] text-slate-400">
-                    Tampilkan di katalog Member
+                    Tampil di halaman member
                   </p>
                 </div>
                 <input
                   type="checkbox"
                   checked={form.available}
                   onChange={(event) => setField('available', event.target.checked)}
-                  className="h-4 w-4 accent-[#102b50]"
+                  className="h-4 w-4 accent-[#1d1d47]"
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 p-4">
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3">
                 <div>
-                  <p className="text-xs font-bold text-[#102b50]">
+                  <p className="text-xs font-bold text-[#1d1d47]">
                     Produk Unggulan
                   </p>
                   <p className="mt-1 text-[10px] text-slate-400">
@@ -356,7 +549,7 @@ function ProductModal({ product, onClose, onSave }) {
                   type="checkbox"
                   checked={form.featured}
                   onChange={(event) => setField('featured', event.target.checked)}
-                  className="h-4 w-4 accent-[#102b50]"
+                  className="h-4 w-4 accent-[#1d1d47]"
                 />
               </label>
             </div>
@@ -378,8 +571,8 @@ function ProductModal({ product, onClose, onSave }) {
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#102b50] text-xs font-bold text-white transition hover:bg-[#193c68] disabled:opacity-60"
+              disabled={saving || uploading}
+              className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] text-xs font-bold text-white transition hover:bg-[#342a91] disabled:opacity-60"
             >
               <Save size={15} />
               {saving ? 'Menyimpan...' : 'Simpan Produk'}
@@ -393,35 +586,48 @@ function ProductModal({ product, onClose, onSave }) {
 
 export default function ManagerMenu() {
   const [products, setProducts] = useState([])
+  const [materials, setMaterials] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('Semua')
   const [modalOpen, setModalOpen] = useState(false)
   const [selectedProduct, setSelectedProduct] = useState(null)
   const [notice, setNotice] = useState('')
 
-  const loadProducts = () => {
-    setProducts(getProducts())
+  const showNotice = (message) => {
+    setNotice(message)
+    window.setTimeout(() => setNotice(''), 3000)
+  }
+
+  const loadProducts = async () => {
+    setLoading(true)
+    setLoadError('')
+
+    try {
+      const [menus, stock] = await Promise.all([
+        getMenus(),
+        getInventory({ kind: 'bahan' }).catch(() => []),
+      ])
+      setProducts(menus.map(toProduct))
+      setMaterials(stock)
+    } catch (error) {
+      setLoadError(getErrorMessage(error))
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
     loadProducts()
-
-    const handleUpdate = () => loadProducts()
-
-    window.addEventListener(ORDER_EVENTS.products, handleUpdate)
-
-    return () => {
-      window.removeEventListener(ORDER_EVENTS.products, handleUpdate)
-    }
   }, [])
 
   const filteredProducts = useMemo(() => {
+    const keyword = search.toLowerCase().trim()
+
     return products.filter((product) => {
       const matchesCategory =
-        categoryFilter === 'Semua' ||
-        product.category === categoryFilter
-
-      const keyword = search.toLowerCase().trim()
+        categoryFilter === 'Semua' || product.category === categoryFilter
 
       const matchesSearch =
         !keyword ||
@@ -436,25 +642,19 @@ export default function ManagerMenu() {
     (product) => product.available
   ).length
 
-  const handleSave = (payload) => {
-    const success = selectedProduct
-      ? updateProduct(selectedProduct.id, payload)
-      : Boolean(addProduct(payload))
-
-    if (success) {
-      loadProducts()
-      setModalOpen(false)
-      setSelectedProduct(null)
-      setNotice(
-        selectedProduct
-          ? 'Produk berhasil diperbarui.'
-          : 'Produk baru berhasil ditambahkan.'
-      )
-      window.setTimeout(() => setNotice(''), 3000)
-      return true
+  const handleSave = async (payload) => {
+    if (selectedProduct) {
+      await updateMenu(selectedProduct.id, payload)
+    } else {
+      await createMenu(payload)
     }
 
-    return false
+    await loadProducts()
+    showNotice(
+      selectedProduct
+        ? 'Produk berhasil diperbarui.'
+        : 'Produk baru berhasil ditambahkan.'
+    )
   }
 
   const handleEdit = (product) => {
@@ -467,35 +667,33 @@ export default function ManagerMenu() {
     setModalOpen(true)
   }
 
-  const handleDelete = (product) => {
+  const handleDelete = async (product) => {
     const confirmed = window.confirm(
       `Yakin ingin menghapus "${product.name}" dari katalog?`
     )
 
     if (!confirmed) return
 
-    const success = deleteProduct(product.id)
-
-    if (success) {
-      loadProducts()
-      setNotice('Produk berhasil dihapus.')
-      window.setTimeout(() => setNotice(''), 3000)
+    try {
+      await deleteMenu(product.id)
+      await loadProducts()
+      showNotice('Produk berhasil dihapus.')
+    } catch (error) {
+      showNotice(getErrorMessage(error))
     }
   }
 
-  const handleToggleAvailability = (product) => {
-    const success = updateProduct(product.id, {
-      available: !product.available,
-    })
-
-    if (success) {
-      loadProducts()
-      setNotice(
+  const handleToggleAvailability = async (product) => {
+    try {
+      await updateMenu(product.id, { is_available: !product.available })
+      await loadProducts()
+      showNotice(
         product.available
           ? 'Produk berhasil dinonaktifkan.'
           : 'Produk berhasil diaktifkan.'
       )
-      window.setTimeout(() => setNotice(''), 3000)
+    } catch (error) {
+      showNotice(getErrorMessage(error))
     }
   }
 
@@ -507,10 +705,10 @@ export default function ManagerMenu() {
         className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"
       >
         <div>
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#b18c45]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-[#40369d]">
             Catalog Administration
           </p>
-          <h1 className="text-2xl font-bold tracking-tight text-[#102b50] sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-[#1d1d47] sm:text-3xl">
             Manajemen Menu
           </h1>
           <p className="mt-2 max-w-xl text-sm text-slate-500">
@@ -521,7 +719,7 @@ export default function ManagerMenu() {
         <button
           type="button"
           onClick={handleAdd}
-          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#102b50] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#193c68]"
+          className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white shadow-sm transition hover:bg-[#342a91]"
         >
           <Plus size={17} />
           Tambah Produk
@@ -541,6 +739,12 @@ export default function ManagerMenu() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {loadError && (
+        <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
+          {loadError}
+        </div>
+      )}
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
@@ -581,7 +785,7 @@ export default function ManagerMenu() {
                   <Icon size={19} />
                 </div>
               </div>
-              <p className="mt-4 text-3xl font-extrabold text-[#102b50]">
+              <p className="mt-4 text-3xl font-extrabold text-[#1d1d47]">
                 {item.value}
               </p>
             </motion.div>
@@ -592,7 +796,7 @@ export default function ManagerMenu() {
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="text-sm font-bold text-[#102b50]">
+            <h2 className="text-sm font-bold text-[#1d1d47]">
               Katalog Produk
             </h2>
             <p className="mt-1 text-[11px] text-slate-400">
@@ -609,7 +813,7 @@ export default function ManagerMenu() {
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Cari nama atau ID produk..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-xs outline-none transition focus:border-[#b18c45] focus:bg-white"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-xs outline-none transition focus:border-[#40369d] focus:bg-white"
             />
           </div>
         </div>
@@ -622,8 +826,8 @@ export default function ManagerMenu() {
               onClick={() => setCategoryFilter(category)}
               className={`rounded-lg px-4 py-2.5 text-[11px] font-bold transition ${
                 categoryFilter === category
-                  ? 'bg-[#102b50] text-white'
-                  : 'border border-slate-200 bg-white text-slate-500 hover:border-[#d7b56d] hover:text-[#102b50]'
+                  ? 'bg-[#1d1d47] text-white'
+                  : 'border border-slate-200 bg-white text-slate-500 hover:border-[#c7c2f4] hover:text-[#1d1d47]'
               }`}
             >
               {category}
@@ -634,20 +838,24 @@ export default function ManagerMenu() {
 
       <section>
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-sm font-bold text-[#102b50]">
+          <h2 className="text-sm font-bold text-[#1d1d47]">
             Daftar Produk
           </h2>
           <button
             type="button"
             onClick={loadProducts}
-            className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-[#102b50]"
+            className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 transition hover:text-[#1d1d47]"
           >
             <RefreshCw size={13} />
             Refresh
           </button>
         </div>
 
-        {filteredProducts.length > 0 ? (
+        {loading ? (
+          <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center text-xs text-slate-400">
+            Memuat katalog produk...
+          </div>
+        ) : filteredProducts.length > 0 ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {filteredProducts.map((product, index) => {
               const CategoryIcon = getCategoryIcon(product.category)
@@ -662,22 +870,28 @@ export default function ManagerMenu() {
                   className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition hover:shadow-md"
                 >
                   <div className="relative h-48 overflow-hidden bg-slate-100">
-                    <img
-                      src={product.image}
-                      alt={product.name}
-                      className="h-full w-full object-cover transition duration-500 hover:scale-105"
-                      onError={(event) => {
-                        event.currentTarget.style.display = 'none'
-                      }}
-                    />
+                    {product.image ? (
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        className="h-full w-full object-cover transition duration-500 hover:scale-105"
+                        onError={(event) => {
+                          event.currentTarget.style.display = 'none'
+                        }}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-slate-300">
+                        <ImagePlus size={34} />
+                      </div>
+                    )}
 
                     <div className="absolute left-3 top-3 flex flex-wrap gap-2">
-                      <span className="rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-bold text-[#102b50] shadow-sm">
+                      <span className="rounded-full bg-white/95 px-3 py-1.5 text-[10px] font-bold text-[#1d1d47] shadow-sm">
                         {product.category}
                       </span>
 
                       {product.featured && (
-                        <span className="flex items-center gap-1 rounded-full bg-[#d7b56d] px-3 py-1.5 text-[10px] font-bold text-[#102b50] shadow-sm">
+                        <span className="flex items-center gap-1 rounded-full bg-[#c7c2f4] px-3 py-1.5 text-[10px] font-bold text-[#1d1d47] shadow-sm">
                           <Sparkles size={11} />
                           Unggulan
                         </span>
@@ -698,14 +912,14 @@ export default function ManagerMenu() {
                   <div className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-slate-400">
+                        <p className="truncate text-[10px] font-semibold text-slate-400">
                           {product.id}
                         </p>
-                        <h3 className="mt-1 truncate text-sm font-bold text-[#102b50]">
+                        <h3 className="mt-1 truncate text-sm font-bold text-[#1d1d47]">
                           {product.name}
                         </h3>
                       </div>
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-[#b18c45]">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-[#40369d]">
                         <CategoryIcon size={17} />
                       </div>
                     </div>
@@ -717,19 +931,19 @@ export default function ManagerMenu() {
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
                       <div>
                         <p className="text-[10px] text-slate-400">
-                          Harga mulai dari
+                          Harga
                         </p>
-                        <p className="mt-1 text-base font-extrabold text-[#102b50]">
+                        <p className="mt-1 text-base font-extrabold text-[#1d1d47]">
                           {formatCurrency(product.price)}
                         </p>
                       </div>
 
                       <div className="text-right">
                         <p className="text-[10px] text-slate-400">
-                          Opsi tambahan
+                          Stok porsi
                         </p>
                         <p className="mt-1 text-xs font-bold text-slate-600">
-                          {(product.variants || []).length} Varian · {(product.toppings || []).length} Topping
+                          {product.stock} pcs
                         </p>
                       </div>
                     </div>
@@ -738,7 +952,7 @@ export default function ManagerMenu() {
                       <button
                         type="button"
                         onClick={() => handleEdit(product)}
-                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 text-[10px] font-bold text-[#102b50] transition hover:border-[#d7b56d] hover:bg-amber-50"
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-200 text-[10px] font-bold text-[#1d1d47] transition hover:border-[#c7c2f4] hover:bg-[#c7c2f4]/10"
                       >
                         <Pencil size={13} />
                         Edit
@@ -776,21 +990,18 @@ export default function ManagerMenu() {
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
               <Package size={25} />
             </div>
-            <h3 className="mt-4 text-sm font-bold text-[#102b50]">
-              Produk tidak ditemukan
+            <h3 className="mt-4 text-sm font-bold text-[#1d1d47]">
+              Belum ada produk
             </h3>
             <p className="mt-2 text-xs text-slate-400">
-              Coba ubah kata kunci pencarian atau kategori.
+              Tambahkan menu pertama Anda agar muncul di halaman member.
             </p>
             <button
               type="button"
-              onClick={() => {
-                setSearch('')
-                setCategoryFilter('Semua')
-              }}
-              className="mt-4 text-xs font-bold text-[#a47e37]"
+              onClick={handleAdd}
+              className="mt-4 text-xs font-bold text-[#40369d] hover:text-[#1d1d47]"
             >
-              Reset filter
+              Tambah Produk
             </button>
           </div>
         )}
@@ -800,6 +1011,7 @@ export default function ManagerMenu() {
         {modalOpen && (
           <ProductModal
             product={selectedProduct}
+            materials={materials}
             onClose={() => {
               setModalOpen(false)
               setSelectedProduct(null)

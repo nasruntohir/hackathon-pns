@@ -2,7 +2,6 @@ const router = require("express").Router();
 
 const asyncHandler = require("../utils/asyncHandler");
 const controller = require("../controllers/attendance.controller");
-const deviceController = require("../controllers/device.controller");
 
 const {
   authenticate,
@@ -19,7 +18,7 @@ router.use(authenticate);
 // EMPLOYEE
 // ==========================================
 
-// Alur absensi baru: mulai sesi -> passkey -> submit.
+// Alur absensi: mulai sesi -> selfie/GPS/liveness -> submit.
 router.post(
   "/start",
   allowRoles("employee"),
@@ -40,6 +39,12 @@ router.get(
   asyncHandler(controller.today)
 );
 
+router.get(
+  "/history",
+  allowRoles("employee"),
+  asyncHandler(controller.history)
+);
+
 router.post(
   "/leave",
   allowRoles("employee"),
@@ -57,28 +62,6 @@ router.post(
   "/check-out",
   allowRoles("employee"),
   controller.legacyDisabled
-);
-
-// ==========================================
-// MANAGER: DEVICE APPROVAL
-// ==========================================
-
-router.get(
-  "/devices",
-  allowRoles("manager"),
-  asyncHandler(deviceController.list)
-);
-
-router.post(
-  "/devices/:employeeId/approve",
-  allowRoles("manager"),
-  asyncHandler(deviceController.approve)
-);
-
-router.post(
-  "/devices/:employeeId/revoke",
-  allowRoles("manager"),
-  asyncHandler(deviceController.revoke)
 );
 
 // ==========================================
