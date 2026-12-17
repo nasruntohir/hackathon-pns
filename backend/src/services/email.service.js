@@ -43,41 +43,40 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function otpEmailTemplate({ code, minutes, roleLabel }) {
-  const safeRole = escapeHtml(roleLabel);
+function otpEmailTemplate({ code, minutes }) {
   const safeCode = escapeHtml(code);
 
   return {
-    subject: `Kode OTP Login BIRONA: ${code}`,
+    subject: `Kode OTP Registrasi BIRONA: ${code}`,
     text: [
-      `Halo ${roleLabel} BIRONA,`,
+      "Halo Member BIRONA,",
       "",
-      `Kode OTP login anda adalah: ${code}`,
+      `Kode OTP verifikasi email anda adalah: ${code}`,
       `Kode berlaku selama ${minutes} menit.`,
       "",
       "Jangan bagikan kode ini kepada siapa pun, termasuk pihak yang mengaku sebagai tim BIRONA.",
-      "Jika anda tidak sedang login, abaikan email ini dan segera ubah password anda.",
+      "Jika anda tidak sedang mendaftar, abaikan email ini.",
     ].join("\n"),
     html: `
       <div style="font-family:Arial,sans-serif;line-height:1.6;color:#1c1463;max-width:520px;margin:0 auto;padding:24px">
-        <h2 style="margin:0 0 12px">Verifikasi Login BIRONA</h2>
-        <p style="margin:0 0 16px">Halo <strong>${safeRole}</strong>, masukkan kode OTP berikut untuk melanjutkan login:</p>
+        <h2 style="margin:0 0 12px">Verifikasi Email BIRONA</h2>
+        <p style="margin:0 0 16px">Halo <strong>Member BIRONA</strong>, masukkan kode OTP berikut untuk menyelesaikan pendaftaran akun anda:</p>
         <div style="font-size:32px;font-weight:bold;letter-spacing:8px;padding:16px 20px;background:#eef4ff;border-radius:12px;text-align:center;color:#0a63c9">${safeCode}</div>
         <p style="margin:16px 0 0">Kode ini berlaku selama <strong>${minutes} menit</strong>.</p>
-        <p style="margin:12px 0 0;font-size:13px;color:#555">Jangan bagikan kode ini kepada siapa pun. Jika anda tidak sedang login, abaikan email ini dan segera ubah password anda.</p>
+        <p style="margin:12px 0 0;font-size:13px;color:#555">Jangan bagikan kode ini kepada siapa pun. Jika anda tidak sedang mendaftar, abaikan email ini.</p>
       </div>
     `.trim(),
   };
 }
 
-async function sendLoginOtpEmail({ to, code, expiresInSeconds, roleLabel }) {
+async function sendOtpEmail({ to, code, expiresInSeconds }) {
   const config = smtpConfig();
   const minutes = Math.max(1, Math.ceil(Number(expiresInSeconds || 300) / 60));
 
   if (!config.configured) {
     if (envFlag(process.env.OTP_DEV_MODE)) {
       console.log(
-        `[OTP DEV] role=${roleLabel} email=${to} code=${code} expires=${minutes}m`
+        `[OTP DEV] email=${to} code=${code} expires=${minutes}m`
       );
       return { transport: "dev" };
     }
@@ -99,7 +98,7 @@ async function sendLoginOtpEmail({ to, code, expiresInSeconds, roleLabel }) {
     socketTimeout: 15000,
   });
 
-  const email = otpEmailTemplate({ code, minutes, roleLabel });
+  const email = otpEmailTemplate({ code, minutes });
 
   try {
     await transporter.sendMail({
@@ -122,5 +121,5 @@ async function sendLoginOtpEmail({ to, code, expiresInSeconds, roleLabel }) {
 }
 
 module.exports = {
-  sendLoginOtpEmail,
+  sendOtpEmail,
 };

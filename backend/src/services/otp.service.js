@@ -1,15 +1,9 @@
 const crypto = require("crypto");
 const db = require("../config/firebase");
 const AppError = require("../utils/AppError");
-const { sendLoginOtpEmail } = require("./email.service");
+const { sendOtpEmail } = require("./email.service");
 
-const CHALLENGES_PATH = "loginChallenges";
-const ROLES = {
-  member: true,
-};
-const ROLE_LABELS = {
-  member: "Member",
-};
+const CHALLENGES_PATH = "registrationChallenges";
 
 function envFlag(value) {
   return ["true", "1", "yes", "on"].includes(
@@ -86,7 +80,7 @@ function normalizeChallengeId(value) {
   const challengeId = String(value || "").trim();
   if (!/^[a-f0-9]{48}$/.test(challengeId)) {
     throw new AppError(
-      "Sesi OTP tidak valid. Silakan login ulang.",
+      "Sesi OTP tidak valid. Silakan daftar ulang.",
       401,
       "OTP_EXPIRED"
     );
@@ -138,12 +132,19 @@ async function transactionFromSnapshot(ref, snapshotValue, updateFn) {
   return { committed: true };
 }
 
-async function beginLoginOtp({ role, email, memberId = null }) {
-  if (!ROLES[role]) {
-    throw new AppError("Jenis akun tidak dikenali", 400, "INVALID_ROLE");
+async function beginRegistrationOtp({ name, email, phone, passwordHash }) {
+  const normalizedName = String(name || "").trim();
+  const normalizedEmail = String(email || "").trim().toLowerCase();
+  const normalizedPhone = String(phone || "").trim();
+
+  if (!normalizedName || !normalizedPhone || !passwordHash) {
+    throw new AppError(
+      "Data pendaftaran belum lengkap",
+      400,
+      "INVALID_REGISTRATION"
+    );
   }
 
-  const normalizedEmail = String(email || "").trim().toLowerCase();
   if (!normalizedEmail) {
     throw new AppError("Email wajib diisi", 400, "EMAIL_REQUIRED");
   }
@@ -160,9 +161,10 @@ async function beginLoginOtp({ role, email, memberId = null }) {
   const ref = db.ref(`${CHALLENGES_PATH}/${challengeId}`);
 
   await ref.set({
-    role,
+    name: normalizedName,
     email: normalizedEmail,
-    member_id: memberId ? String(memberId) : null,
+    phone: normalizedPhone,
+    password_hash: passwordHash,
     otp_hash: hashCode(challengeId, code),
     attempts: 0,
     resend_count: 0,
@@ -172,11 +174,10 @@ async function beginLoginOtp({ role, email, memberId = null }) {
   });
 
   try {
-    const delivery = await sendLoginOtpEmail({
+    const delivery = await sendOtpEmail({
       to: normalizedEmail,
       code,
       expiresInSeconds: ttl,
-      roleLabel: ROLE_LABELS[role],
     });
 
     const devCode =
@@ -197,7 +198,7 @@ async function beginLoginOtp({ role, email, memberId = null }) {
   }
 }
 
-async function resendLoginOtp({ challengeId: rawChallengeId }) {
+async function resendRegistrationOtp({ challengeId: rawChallengeId }) {
   const challengeId = normalizeChallengeId(rawChallengeId);
   const ref = db.ref(`${CHALLENGES_PATH}/${challengeId}`);
   const now = Date.now();
@@ -208,10 +209,9 @@ async function resendLoginOtp({ challengeId: rawChallengeId }) {
   const snapshot = await ref.once("value");
   const existing = snapshot.val();
 
-  if (!existing || !ROLES[existing.role]) {
-    if (existing) await ref.remove().catch(() => {});
+  if (!existing) {
     throw new AppError(
-      "Sesi OTP sudah berakhir. Silakan login ulang.",
+      "Sesi OTP sudah berakhir. Silakan daftar ulang.",
       401,
       "OTP_EXPIRED"
     );
@@ -220,7 +220,7 @@ async function resendLoginOtp({ challengeId: rawChallengeId }) {
   if (Number(existing.expires_at || 0) <= now) {
     await ref.remove().catch(() => {});
     throw new AppError(
-      "Sesi OTP sudah berakhir. Silakan login ulang.",
+      "Sesi OTP sudah berakhir. Silakan daftar ulang.",
       401,
       "OTP_EXPIRED"
     );
@@ -236,7 +236,7 @@ async function resendLoginOtp({ challengeId: rawChallengeId }) {
 
   if (Number(existing.resend_count || 0) >= maxResends()) {
     throw new AppError(
-      "Batas kirim ulang OTP tercapai. Silakan login ulang.",
+      "Batas kirim ulang OTP tercapai. Silakan daftar ulang.",
       429,
       "OTP_RESEND_LIMIT"
     );
@@ -289,25 +289,24 @@ async function resendLoginOtp({ challengeId: rawChallengeId }) {
 
     if (reason === "limit") {
       throw new AppError(
-        "Batas kirim ulang OTP tercapai. Silakan login ulang.",
+        "Batas kirim ulang OTP tercapai. Silakan daftar ulang.",
         429,
         "OTP_RESEND_LIMIT"
       );
     }
 
     throw new AppError(
-      "Sesi OTP sudah berakhir. Silakan login ulang.",
+      "Sesi OTP sudah berakhir. Silakan daftar ulang.",
       401,
       "OTP_EXPIRED"
     );
   }
 
   try {
-    const delivery = await sendLoginOtpEmail({
+    const delivery = await sendOtpEmail({
       to: existing.email,
       code,
       expiresInSeconds: ttl,
-      roleLabel: ROLE_LABELS[existing.role] || "Pengguna",
     });
 
     const devCode =
@@ -328,7 +327,10 @@ async function resendLoginOtp({ challengeId: rawChallengeId }) {
   }
 }
 
-async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
+async function verifyRegistrationOtp({
+  challengeId: rawChallengeId,
+  code: rawCode,
+}) {
   const challengeId = normalizeChallengeId(rawChallengeId);
   const code = normalizeCode(rawCode);
   const ref = db.ref(`${CHALLENGES_PATH}/${challengeId}`);
@@ -336,10 +338,9 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
   const snapshot = await ref.once("value");
   const challenge = snapshot.val();
 
-  if (!challenge || !ROLES[challenge.role]) {
-    if (challenge) await ref.remove().catch(() => {});
+  if (!challenge) {
     throw new AppError(
-      "Sesi OTP sudah berakhir. Silakan login ulang.",
+      "Sesi OTP sudah berakhir. Silakan daftar ulang.",
       401,
       "OTP_EXPIRED"
     );
@@ -357,7 +358,7 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
   if (Number(challenge.attempts || 0) >= maxAttempts()) {
     await ref.remove().catch(() => {});
     throw new AppError(
-      "Terlalu banyak percobaan kode OTP. Silakan login ulang.",
+      "Terlalu banyak percobaan kode OTP. Silakan daftar ulang.",
       429,
       "OTP_LOCKED"
     );
@@ -388,7 +389,7 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
 
     if (lockedNow) {
       throw new AppError(
-        "Terlalu banyak percobaan kode OTP. Silakan login ulang.",
+        "Terlalu banyak percobaan kode OTP. Silakan daftar ulang.",
         429,
         "OTP_LOCKED"
       );
@@ -396,7 +397,7 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
 
     if (!result.committed) {
       throw new AppError(
-        "Sesi OTP sudah berakhir. Silakan login ulang.",
+        "Sesi OTP sudah berakhir. Silakan daftar ulang.",
         401,
         "OTP_EXPIRED"
       );
@@ -426,14 +427,15 @@ async function verifyLoginOtp({ challengeId: rawChallengeId, code: rawCode }) {
   }
 
   return {
-    role: challenge.role,
+    name: String(challenge.name || "").trim(),
     email: challenge.email,
-    member_id: challenge.member_id || null,
+    phone: challenge.phone,
+    password_hash: challenge.password_hash,
   };
 }
 
 module.exports = {
-  beginLoginOtp,
-  resendLoginOtp,
-  verifyLoginOtp,
+  beginRegistrationOtp,
+  resendRegistrationOtp,
+  verifyRegistrationOtp,
 };

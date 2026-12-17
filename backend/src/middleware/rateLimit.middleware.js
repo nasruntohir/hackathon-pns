@@ -27,6 +27,13 @@ const loginLimiter = buildLimiter({
   message: "Terlalu banyak percobaan login. Tunggu sebentar lalu coba lagi.",
 });
 
+const otpRequestLimiter = buildLimiter({
+  windowMs: 60 * 1000,
+  limit: 10,
+  message:
+    "Terlalu banyak permintaan kode OTP. Tunggu sebentar lalu coba lagi.",
+});
+
 const otpVerifyLimiter = buildLimiter({
   windowMs: 60 * 1000,
   limit: 20,
@@ -44,6 +51,7 @@ const otpResendLimiter = buildLimiter({
 module.exports = {
   attendanceLimiter,
   loginLimiter,
+  otpRequestLimiter,
   otpVerifyLimiter,
   otpResendLimiter,
 };

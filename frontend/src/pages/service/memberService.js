@@ -2,7 +2,16 @@ import api from './api'
 
 export async function registerMember(payload) {
   const { data } = await api.post('/auth/member/register', payload)
-  return data.data
+  const result = data?.data || {}
+
+  if (!result.otp_required) {
+    throw new Error('Registrasi Member wajib verifikasi OTP email.')
+  }
+
+  return {
+    otpRequired: true,
+    ...otpChallenge(result),
+  }
 }
 
 function otpChallenge(data) {
@@ -23,14 +32,11 @@ export async function loginMember(payload) {
   const { data } = await api.post('/auth/member/login', payload)
   const result = data?.data || {}
 
-  if (!result.otp_required) {
-    throw new Error('Login Member wajib verifikasi OTP.')
+  if (!result.token || !result.member) {
+    throw new Error('Respons login Member dari server tidak valid.')
   }
 
-  return {
-    otpRequired: true,
-    ...otpChallenge(result),
-  }
+  return { token: result.token, member: result.member }
 }
 
 export async function verifyMemberOtp({ challengeId, code }) {

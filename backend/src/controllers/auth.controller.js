@@ -6,12 +6,13 @@ const { signMemberToken } = require("../utils/token");
 const {
   createMember,
   findByEmail,
+  findByPhone,
   getMemberPayload,
 } = require("../services/member.service");
 const {
-  beginLoginOtp,
-  resendLoginOtp,
-  verifyLoginOtp,
+  beginRegistrationOtp,
+  resendRegistrationOtp,
+  verifyRegistrationOtp,
 } = require("../services/otp.service");
 
 async function register(req, res) {
@@ -31,15 +32,34 @@ async function register(req, res) {
     throw new AppError("Password minimal 8 karakter", 400);
   }
 
+  const [existingEmail, existingPhone] = await Promise.all([
+    findByEmail(email),
+    findByPhone(phone),
+  ]);
+
+  if (existingEmail || existingPhone) {
+    throw new AppError(
+      "Email atau nomor WhatsApp sudah terdaftar",
+      409,
+      "DUPLICATE_MEMBER"
+    );
+  }
+
   const passwordHash = await bcrypt.hash(password, 10);
-  const created = await createMember({ name, email, phone, passwordHash });
-  const member = await getMemberPayload(created.id);
+  const challenge = await beginRegistrationOtp({
+    name,
+    email,
+    phone,
+    passwordHash,
+  });
 
   return ok(
     res,
-    { token: signMemberToken(created.id), member },
-    "Registrasi berhasil",
-    201
+    {
+      otp_required: true,
+      ...challenge,
+    },
+    "Kode OTP telah dikirim ke email untuk verifikasi pendaftaran"
   );
 }
 
@@ -63,48 +83,11 @@ async function login(req, res) {
     throw new AppError("Email atau password salah", 401, "INVALID_CREDENTIALS");
   }
 
-  const challenge = await beginLoginOtp({
-    role: "member",
-    email: member.email || email,
-    memberId: member.id,
-  });
+  const payload = await getMemberPayload(member.id);
 
-  return ok(
-    res,
-    {
-      otp_required: true,
-      ...challenge,
-    },
-    "Kode OTP telah dikirim ke email Member"
-  );
-}
-
-async function verifyOtp(req, res) {
-  const challengeId = req.body.challenge_id || req.body.challengeId;
-  const code = req.body.code;
-
-  const verified = await verifyLoginOtp({ challengeId, code });
-
-  if (verified.role !== "member") {
-    throw new AppError("Jenis akun tidak dikenali", 401, "INVALID_ROLE");
-  }
-
-  if (!verified.member_id) {
+  if (!payload) {
     throw new AppError(
-      "Akun member tidak ditemukan. Silakan login ulang.",
-      401,
-      "MEMBER_NOT_AVAILABLE"
-    );
-  }
-
-  const member = await getMemberPayload(verified.member_id);
-
-  if (
-    !member ||
-    String(member.email || "").trim().toLowerCase() !== verified.email
-  ) {
-    throw new AppError(
-      "Akun member tidak ditemukan. Silakan login ulang.",
+      "Akun member tidak ditemukan. Silakan hubungi admin.",
       403,
       "MEMBER_NOT_AVAILABLE"
     );
@@ -114,15 +97,69 @@ async function verifyOtp(req, res) {
     res,
     {
       token: signMemberToken(member.id),
-      member,
+      member: payload,
     },
     "Login Member berhasil"
   );
 }
 
+async function verifyOtp(req, res) {
+  const challengeId = req.body.challenge_id || req.body.challengeId;
+  const code = req.body.code;
+  const registration = await verifyRegistrationOtp({ challengeId, code });
+
+  if (
+    !registration.name ||
+    !registration.email ||
+    !registration.phone ||
+    !registration.password_hash
+  ) {
+    throw new AppError(
+      "Data pendaftaran tidak lengkap. Silakan daftar ulang.",
+      400,
+      "INVALID_REGISTRATION"
+    );
+  }
+
+  let created;
+
+  try {
+    created = await createMember({
+      name: registration.name,
+      email: registration.email,
+      phone: registration.phone,
+      passwordHash: registration.password_hash,
+    });
+  } catch (error) {
+    if (
+      error.code === "DUPLICATE_MEMBER" ||
+      error.status === 409 ||
+      error.statusCode === 409
+    ) {
+      throw new AppError(
+        "Email atau nomor WhatsApp sudah terdaftar. Silakan login.",
+        409,
+        "DUPLICATE_MEMBER"
+      );
+    }
+    throw error;
+  }
+
+  const member = await getMemberPayload(created.id);
+
+  return ok(
+    res,
+    {
+      token: signMemberToken(created.id),
+      member,
+    },
+    "Registrasi berhasil"
+  );
+}
+
 async function resendOtp(req, res) {
   const challengeId = req.body.challenge_id || req.body.challengeId;
-  const challenge = await resendLoginOtp({ challengeId });
+  const challenge = await resendRegistrationOtp({ challengeId });
 
   return ok(
     res,
