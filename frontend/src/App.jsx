@@ -172,19 +172,49 @@ function Intro() {
   )
 }
 
-/* ---------- Data (sesuai Figma) ---------- */
+/* ---------- Data real dari backend ---------- */
 
-const stats = [
-  { icon: Users, v: '22', lines: ['Hadir', 'dari 25'] },
-  { icon: Clock, v: '03', lines: ['Terlambat'] },
-  { icon: Archive, v: '02', lines: ['Stok', 'menipis'] },
-]
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
-const checkins = [
-  { n: 'Bagas pratama', r: 'Staf Gudang', time: '07 : 00', s: 'Tepat waktu', c: 'text-green-700' },
-  { n: 'Gendis putri', r: 'Admin', time: '08 : 15', s: 'Terlambat', c: 'text-red-600' },
-  { n: 'Firmansyah', r: 'Supervisor', time: '00 : 00', s: 'Izin', c: 'text-amber-500' },
-]
+function usePublicSummary() {
+  const [summary, setSummary] = useState(null)
+
+  useEffect(() => {
+    if (!API_URL) return undefined
+
+    let cancelled = false
+
+    async function load() {
+      try {
+        const response = await fetch(`${API_URL}/api/dashboard/public-summary`, {
+          headers: { Accept: 'application/json' },
+        })
+        const result = await response.json().catch(() => ({}))
+        if (!cancelled && response.ok && result.success !== false) {
+          setSummary(result.data)
+        }
+      } catch {
+        // Biarkan placeholder kosong jika backend tidak bisa dihubungi.
+      }
+    }
+
+    load()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  return summary
+}
+
+const pad2 = (value) => String(Math.max(Number(value) || 0, 0)).padStart(2, '0')
+
+function clockTime(value) {
+  const text = String(value || '')
+  if (!text) return '-'
+  return text.replace(/[.:]/, ' : ').slice(0, 7)
+}
 
 const heroChips = [
   { icon: CalendarDays, t: 'Absensi tercatat otomatis' },
@@ -195,13 +225,6 @@ const heroChips = [
 
 const days = ['Senin', 'Selasa', 'Rabu']
 
-const stock = [
-  { name: 'Kertas A4', pct: 78 },
-  { name: 'Tinta printer', pct: 80 },
-  { name: 'Cup', pct: 50 },
-  { name: 'Tissue', pct: 2 },
-]
-
 const stockTone = (pct) =>
   pct >= 60
     ? { bar: 'bg-[#bff5b2]', text: 'text-green-800' }
@@ -209,13 +232,11 @@ const stockTone = (pct) =>
       ? { bar: 'bg-[#fdf3b3]', text: 'text-amber-500' }
       : { bar: 'bg-[#ffc1ba]', text: 'text-red-600' }
 
-const sopItems = ['Pembukaan kantor', 'Pergantian shift', 'Penutupan kas harian']
-
-const people = [
-  { i: 'DT', tone: 'bg-[#d4167b] text-amber-300' },
-  { i: 'YN', tone: 'bg-[#f6c60f] text-[#1c1463]' },
-  { i: 'DT', tone: 'bg-[#0d7a0d] text-lime-200' },
-  { i: 'YN', tone: 'bg-[#8fb5f1] text-[#1c1463]' },
+const avatarTones = [
+  'bg-[#d4167b] text-amber-300',
+  'bg-[#f6c60f] text-[#1c1463]',
+  'bg-[#0d7a0d] text-lime-200',
+  'bg-[#8fb5f1] text-[#1c1463]',
 ]
 
 const steps = [
@@ -321,6 +342,39 @@ export default function App() {
   const navigate = useNavigate()
   const [ready, setReady] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const preview = usePublicSummary()
+
+  const previewStats = [
+    {
+      icon: Users,
+      v: pad2(preview?.stats?.presentToday),
+      lines: ['Hadir', `dari ${preview?.stats?.totalEmployees ?? 0}`],
+    },
+    { icon: Clock, v: pad2(preview?.stats?.lateToday), lines: ['Terlambat'] },
+    { icon: Archive, v: pad2(preview?.stats?.lowStock), lines: ['Stok', 'menipis'] },
+  ]
+
+  const checkinLabels = { present: 'Tepat waktu', late: 'Terlambat', leave: 'Izin' }
+  const checkinTones = { present: 'text-green-700', late: 'text-red-600', leave: 'text-amber-500' }
+
+  const previewCheckins = (preview?.checkins || []).map((item) => ({
+    n: item.name,
+    r: item.role,
+    time: clockTime(item.time),
+    s: checkinLabels[item.status] || 'Tepat waktu',
+    c: checkinTones[item.status] || 'text-green-700',
+  }))
+
+  const previewStock = preview?.stock || []
+  const previewSops = preview?.sops || []
+  const previewPeople = (preview?.employees?.initials || []).map((label, i) => ({
+    i: label,
+    tone: avatarTones[i % avatarTones.length],
+  }))
+  const remainingPeople = Math.max(
+    (preview?.employees?.total || 0) - previewPeople.length,
+    0
+  )
 
   useEffect(() => {
     const t = setTimeout(() => setReady(true), reduce ? 0 : 1500)
@@ -436,8 +490,8 @@ export default function App() {
                       </div>
 
                       <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3">
-                        {stats.map(({ icon: Icon, v, lines }) => (
-                          <div key={v} className={`rounded-2xl p-3 text-white fx-chip grad-stat sm:p-4`}>
+                        {previewStats.map(({ icon: Icon, v, lines }, index) => (
+                          <div key={`${index}-${v}`} className={`rounded-2xl p-3 text-white fx-chip grad-stat sm:p-4`}>
                             <Icon size={18} strokeWidth={1.8} />
                             <div className="mt-2 flex flex-col gap-1 sm:mt-3 sm:flex-row sm:items-center sm:gap-2.5">
                               <span className="text-2xl font-extrabold leading-none sm:text-3xl">{v}</span>
@@ -457,8 +511,13 @@ export default function App() {
                         <span>Terbaru</span>
                       </div>
                       <ul className="mt-3 space-y-4 px-1 pb-2">
-                        {checkins.map((c) => (
-                          <li key={c.n} className="flex items-center gap-3">
+                        {previewCheckins.length === 0 && (
+                          <li className="text-xs text-[#1c1463]/70">
+                            Belum ada absensi masuk hari ini.
+                          </li>
+                        )}
+                        {previewCheckins.map((c, index) => (
+                          <li key={`${c.n}-${index}`} className="flex items-center gap-3">
                             <Avatar name={c.n} />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-sm font-semibold">{c.n}</p>
@@ -535,17 +594,19 @@ export default function App() {
                       Kelola informasi dan aktivitas tim dari satu profil yang rapi
                     </p>
                     <div className="mt-9 flex items-center pl-1">
-                      {people.map((p, i) => (
+                      {previewPeople.map((p, i) => (
                         <span
-                          key={i}
+                          key={`${p.i}-${i}`}
                           className={`-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold first:ml-0 ${p.tone}`}
                         >
                           {p.i}
                         </span>
                       ))}
-                      <span className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#5b52b4]/90 text-xs font-bold text-white ring-1 ring-white/30">
-                        22+
-                      </span>
+                      {remainingPeople > 0 && (
+                        <span className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#5b52b4]/90 text-xs font-bold text-white ring-1 ring-white/30">
+                          {remainingPeople}+
+                        </span>
+                      )}
                     </div>
                   </Item>
                 </div>
@@ -558,7 +619,10 @@ export default function App() {
                       Kelola persediaan barang secara terstruktur dan dapatkan peringatan sebelum stok habis.
                     </p>
                     <ul className="mt-6 space-y-3">
-                      {stock.map((s) => {
+                      {previewStock.length === 0 && (
+                        <li className="text-sm text-[#1c1463]/70">Belum ada data stok.</li>
+                      )}
+                      {previewStock.map((s) => {
                         const tone = stockTone(s.pct)
                         return (
                           <li
@@ -579,7 +643,10 @@ export default function App() {
                       Akses prosedur kerja dalam satu platform dan tandai langkah yang sudah selesai
                     </p>
                     <ul className="mt-8 space-y-3 sm:mt-9">
-                      {sopItems.map((t) => (
+                      {previewSops.length === 0 && (
+                        <li className="text-sm text-[#1c1463]/70">Belum ada SOP.</li>
+                      )}
+                      {previewSops.map((t) => (
                         <li
                           key={t}
                           className="flex items-center justify-between rounded-lg border border-[#a9c4ee] bg-[#d3e2fc] px-4 py-2.5 text-sm font-semibold"

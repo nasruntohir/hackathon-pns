@@ -34,6 +34,29 @@ function statusLabel(status) {
   return "Belum hadir";
 }
 
+function maskName(name) {
+  const words = String(name || "Karyawan")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (words.length <= 1) return words[0] || "Karyawan";
+
+  return `${words[0]} ${words[1][0]}.`;
+}
+
+function initials(name) {
+  return (
+    String(name || "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((word) => word[0] || "")
+      .join("")
+      .toUpperCase() || "?"
+  );
+}
+
 async function summary(req, res) {
   const date = todayWIB();
 
@@ -169,4 +192,108 @@ async function summary(req, res) {
   });
 }
 
-module.exports = { summary };
+async function publicSummary(req, res) {
+  const date = todayWIB();
+
+  const [employeesSnapshot, attendanceSnapshot, inventorySnapshot, sopsSnapshot] =
+    await Promise.all([
+      db.ref("employees").once("value"),
+      db.ref(`attendance/${date}`).once("value"),
+      db.ref("inventory").once("value"),
+      db.ref("sops").once("value"),
+    ]);
+
+  const employees = entries(employeesSnapshot.val()).filter(
+    (employee) => employee.is_active !== false
+  );
+  const employeeById = Object.fromEntries(
+    employees.map((employee) => [employee.id, employee])
+  );
+
+  const attendanceRows = Object.entries(attendanceSnapshot.val() || {}).map(
+    ([employeeId, item]) => {
+      const employee = employeeById[employeeId] || {};
+      return {
+        employee_id: employeeId,
+        name: item.employee_name || employee.name || "Karyawan",
+        role: employee.position || "Karyawan",
+        ...item,
+      };
+    }
+  );
+
+  const presentRows = attendanceRows.filter(
+    (row) => row.status === "present" || row.status === "late"
+  );
+  const lateCount = attendanceRows.filter((row) => row.status === "late").length;
+
+  const checkins = attendanceRows
+    .filter((row) => row.check_in)
+    .sort((a, b) =>
+      String(b.updated_at || b.created_at || b.check_in || "").localeCompare(
+        String(a.updated_at || a.created_at || a.check_in || "")
+      )
+    )
+    .slice(0, 3)
+    .map((row) => ({
+      name: maskName(row.name),
+      role: row.role,
+      time: formatTime(row.check_in),
+      status:
+        row.status === "late" ? "late" : row.status === "leave" ? "leave" : "present",
+    }));
+
+  const inventoryAll = entries(inventorySnapshot.val())
+    .filter((item) => item.is_active !== false)
+    .map((item) => {
+      const current = Number(item.quantity ?? item.current ?? 0);
+      const minimum = Number(item.minimum ?? 0);
+      return {
+        name: item.name || "Barang",
+        current,
+        minimum,
+        unit: item.unit || "pcs",
+        pct: Math.min(
+          Math.round((current / Math.max(minimum * 2, 1)) * 100),
+          100
+        ),
+      };
+    })
+    .sort((a, b) => a.pct - b.pct);
+
+  const lowStock = inventoryAll.filter(
+    (item) => item.minimum > 0 && item.current <= item.minimum
+  ).length;
+
+  const sops = entries(sopsSnapshot.val())
+    .filter((item) => item.is_active !== false)
+    .sort((a, b) =>
+      String(b.updated_at || b.created_at || "").localeCompare(
+        String(a.updated_at || a.created_at || "")
+      )
+    )
+    .slice(0, 3)
+    .map((item) => item.title || "SOP");
+
+  return ok(res, {
+    date,
+    stats: {
+      totalEmployees: employees.length,
+      presentToday: presentRows.length,
+      lateToday: lateCount,
+      lowStock,
+    },
+    checkins,
+    stock: inventoryAll.slice(0, 4).map((item) => ({
+      name: item.name,
+      pct: item.pct,
+    })),
+    sops,
+    employees: {
+      total: employees.length,
+      initials: employees.slice(0, 4).map((employee) => initials(employee.name)),
+    },
+  });
+}
+
+module.exports = { summary, publicSummary };
