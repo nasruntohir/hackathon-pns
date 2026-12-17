@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import {
   AlertCircle,
   ArrowLeft,
+  Camera,
   CheckCircle2,
   Clock3,
   Crown,
@@ -13,6 +15,8 @@ import {
   RefreshCw,
   ScanLine,
   Sparkles,
+  Upload,
+  X,
 } from 'lucide-react'
 import { getErrorMessage } from '../service/api'
 import {
@@ -31,7 +35,58 @@ function formatTime(value) {
   })
 }
 
+function extractQrToken(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+
+  try {
+    const url = new URL(raw)
+    const token = url.searchParams.get('token')
+    if (token) return token.trim()
+  } catch {
+  }
+
+  return /^[A-Za-z0-9_-]{16,}$/.test(raw) ? raw : ''
+}
+
+function cameraErrorMessage(error) {
+  const detail = `${error?.name || ''} ${error?.message || ''} ${
+    typeof error === 'string' ? error : ''
+  }`.toLowerCase()
+
+  if (
+    detail.includes('notallowed') ||
+    detail.includes('permission') ||
+    detail.includes('denied')
+  ) {
+    return 'Akses kamera ditolak. Izinkan kamera di browser, lalu coba lagi atau unggah foto QR.'
+  }
+
+  if (
+    detail.includes('notfound') ||
+    detail.includes('devicesnotfound') ||
+    detail.includes('no camera') ||
+    detail.includes('device not found')
+  ) {
+    return 'Kamera tidak ditemukan. Gunakan opsi unggah foto QR.'
+  }
+
+  if (
+    detail.includes('notreadable') ||
+    detail.includes('could not start video') ||
+    detail.includes('in use')
+  ) {
+    return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi tersebut atau unggah foto QR.'
+  }
+
+  return 'Gagal memulai kamera. Pastikan izin kamera diberikan, atau unggah foto QR.'
+}
+
+const READER_ELEMENT_ID = 'member-qr-reader'
+const FILE_READER_ELEMENT_ID = 'member-qr-file-reader'
+
 export default function MemberScan() {
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token') || ''
 
@@ -40,9 +95,171 @@ export default function MemberScan() {
   const [claimResult, setClaimResult] = useState(null)
   const [isScanning, setIsScanning] = useState(Boolean(token))
   const [isClaiming, setIsClaiming] = useState(false)
-  const [error, setError] = useState(
-    token ? '' : 'QR tidak valid. Silakan scan ulang QR di meja Anda.'
-  )
+  const [error, setError] = useState('')
+
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [scannerStarting, setScannerStarting] = useState(false)
+  const [scannerActive, setScannerActive] = useState(false)
+  const [fileScanning, setFileScanning] = useState(false)
+  const scannerRef = useRef(null)
+  const fileInputRef = useRef(null)
+  const scanLockRef = useRef(false)
+  const lastInvalidQrRef = useRef({ text: '', at: 0 })
+
+  const stopScanner = async () => {
+    const scanner = scannerRef.current
+    scannerRef.current = null
+    if (!scanner) return
+
+    try {
+      await scanner.stop()
+    } catch {}
+
+    try {
+      scanner.clear()
+    } catch {}
+  }
+
+  const handleTokenDecoded = async (decodedText) => {
+    if (scanLockRef.current) return
+
+    const nextToken = extractQrToken(decodedText)
+    if (!nextToken) {
+      const now = Date.now()
+      const previous = lastInvalidQrRef.current
+
+      if (previous.text !== decodedText || now - previous.at > 2500) {
+        lastInvalidQrRef.current = { text: decodedText, at: now }
+        setError('QR yang dipindai bukan QR meja BIRONA yang valid.')
+      }
+      return
+    }
+
+    scanLockRef.current = true
+
+    try {
+      await stopScanner()
+      setScannerOpen(false)
+      setScannerActive(false)
+      setError('')
+      navigate(`/member/scan?token=${encodeURIComponent(nextToken)}`, {
+        replace: true,
+      })
+    } finally {
+      scanLockRef.current = false
+    }
+  }
+
+  const startCameraScanner = async () => {
+    if (scannerStarting || scannerActive) return
+
+    setError('')
+    setScannerStarting(true)
+    setScannerOpen(true)
+
+    await new Promise((resolve) => window.setTimeout(resolve, 60))
+
+    try {
+      const scanner = new Html5Qrcode(READER_ELEMENT_ID, {
+        verbose: false,
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      })
+
+      scannerRef.current = scanner
+
+      await scanner.start(
+        { facingMode: 'environment' },
+        {
+          fps: 10,
+          qrbox: (width, height) => {
+            const size = Math.max(
+              140,
+              Math.floor(Math.min(width, height) * 0.72)
+            )
+            return { width: size, height: size }
+          },
+          aspectRatio: 1,
+        },
+        (decodedText) => {
+          void handleTokenDecoded(decodedText)
+        },
+        () => {}
+      )
+
+      setScannerActive(true)
+    } catch (cameraError) {
+      await stopScanner()
+      setScannerOpen(false)
+      setScannerActive(false)
+      setError(cameraErrorMessage(cameraError))
+    } finally {
+      setScannerStarting(false)
+    }
+  }
+
+  const closeCameraScanner = async () => {
+    await stopScanner()
+    setScannerOpen(false)
+    setScannerActive(false)
+    setScannerStarting(false)
+  }
+
+  const handleFileSelect = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || fileScanning) return
+
+    await stopScanner()
+    setScannerOpen(false)
+    setScannerActive(false)
+    setError('')
+    setFileScanning(true)
+
+    let fileScanner = null
+
+    try {
+      fileScanner = new Html5Qrcode(FILE_READER_ELEMENT_ID, {
+        verbose: false,
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+      })
+
+      const decodedText = await fileScanner.scanFile(file, false)
+      const nextToken = extractQrToken(decodedText)
+
+      if (!nextToken) {
+        setError('QR pada gambar bukan QR meja BIRONA yang valid.')
+        return
+      }
+
+      navigate(`/member/scan?token=${encodeURIComponent(nextToken)}`, {
+        replace: true,
+      })
+    } catch {
+      setError(
+        'QR tidak terbaca dari gambar. Coba gunakan foto QR yang lebih jelas.'
+      )
+    } finally {
+      if (fileScanner) {
+        try {
+          fileScanner.clear()
+        } catch {}
+      }
+      setFileScanning(false)
+    }
+  }
+
+  const resetToScanner = async () => {
+    await stopScanner()
+    setSession(null)
+    setMember(null)
+    setClaimResult(null)
+    setError('')
+    setIsScanning(false)
+    setScannerOpen(false)
+    setScannerActive(false)
+    setScannerStarting(false)
+    navigate('/member/scan', { replace: true })
+  }
 
   const startScan = async () => {
     if (!token) {
@@ -72,6 +289,9 @@ export default function MemberScan() {
     let active = true
 
     const loadInitialScan = async () => {
+      setIsScanning(true)
+      setError('')
+
       try {
         const result = await scanQr(token)
         if (!active) return
@@ -96,6 +316,23 @@ export default function MemberScan() {
       active = false
     }
   }, [token])
+
+  useEffect(() => {
+    return () => {
+      const scanner = scannerRef.current
+      scannerRef.current = null
+      if (!scanner) return
+
+      scanner
+        .stop()
+        .catch(() => {})
+        .finally(() => {
+          try {
+            scanner.clear()
+          } catch {}
+        })
+    }
+  }, [])
 
   const handleClaim = async () => {
     if (!session?.claim_code) return
@@ -185,13 +422,17 @@ export default function MemberScan() {
                 </>
               ) : (
                 <h2 className="mt-4 text-xl font-bold">
-                  {isScanning ? 'Memeriksa QR...' : 'QR belum terbaca'}
+                  {isScanning || scannerStarting
+                    ? 'Memeriksa QR...'
+                    : scannerActive
+                      ? 'Arahkan kamera ke QR meja'
+                      : 'QR belum terbaca'}
                 </h2>
               )}
             </div>
 
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#c7c2f4]/15 text-[#e5c782]">
-              {isScanning ? (
+              {isScanning || scannerStarting || fileScanning ? (
                 <Loader2 size={30} className="animate-spin" />
               ) : (
                 <Crown size={30} />
@@ -209,14 +450,89 @@ export default function MemberScan() {
           )}
 
           {!token && (
-            <div className="rounded-xl bg-slate-50 p-5 text-center">
-              <QrCode size={30} className="mx-auto text-slate-300" />
-              <p className="mt-3 text-sm font-bold text-[#1d1d47]">
-                QR tidak valid
-              </p>
-              <p className="mt-1 text-xs text-slate-400">
-                Silakan scan QR yang tersedia di meja Anda.
-              </p>
+            <div>
+              <div className="rounded-2xl border border-dashed border-[#c7c2f4] bg-slate-50 p-5">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#1d1d47] text-[#c7c2f4]">
+                  <QrCode size={28} />
+                </div>
+
+                <h3 className="mt-4 text-center text-base font-bold text-[#1d1d47]">
+                  Scan QR di meja Anda
+                </h3>
+                <p className="mx-auto mt-1 max-w-sm text-center text-xs leading-5 text-slate-500">
+                  Arahkan kamera ke QR meja BIRONA, atau unggah foto QR dari
+                  galeri.
+                </p>
+
+                {scannerOpen ? (
+                  <div className="mt-5">
+                    <div className="relative mx-auto w-full max-w-sm overflow-hidden rounded-2xl border border-slate-200 bg-[#15152e]">
+                      <div
+                        id={READER_ELEMENT_ID}
+                        className="min-h-[260px] w-full overflow-hidden"
+                      />
+
+                      {(scannerStarting || !scannerActive) && (
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#15152e]/70 text-center text-xs text-white">
+                          <Loader2 size={24} className="animate-spin" />
+                          {scannerStarting
+                            ? 'Menyiapkan kamera...'
+                            : 'Menunggu kamera...'}
+                        </div>
+                      )}
+                    </div>
+
+                    <p className="mt-3 text-center text-[11px] text-slate-500">
+                      Posisikan QR di dalam kotak pemindaian.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={closeCameraScanner}
+                      disabled={scannerStarting}
+                      className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
+                    >
+                      <X size={15} />
+                      Tutup Kamera
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={startCameraScanner}
+                      disabled={fileScanning}
+                      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] text-xs font-bold text-white transition hover:bg-[#173d6c] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Camera size={16} />
+                      Mulai Scan Kamera
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={fileScanning}
+                      className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {fileScanning ? (
+                        <Loader2 size={16} className="animate-spin" />
+                      ) : (
+                        <Upload size={16} />
+                      )}
+                      {fileScanning ? 'Membaca QR...' : 'Unggah Foto QR'}
+                    </button>
+                  </div>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleFileSelect}
+                />
+                <div id={FILE_READER_ELEMENT_ID} className="hidden" />
+              </div>
             </div>
           )}
 
@@ -315,15 +631,12 @@ export default function MemberScan() {
                 </Link>
                 <button
                   type="button"
-                  onClick={startScan}
-                  disabled={isScanning}
+                  onClick={resetToScanner}
+                  disabled={scannerStarting}
                   className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
                 >
-                  <RefreshCw
-                    size={14}
-                    className={isScanning ? 'animate-spin' : ''}
-                  />
-                  Scan Ulang
+                  <RefreshCw size={14} />
+                  Scan QR Lain
                 </button>
               </div>
             </div>
