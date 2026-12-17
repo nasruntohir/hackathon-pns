@@ -16,16 +16,13 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import { getErrorMessage } from '../service/api'
-import { registerMember, saveSession } from '../service/memberService'
+import { registerMember } from '../service/memberService'
 
 export default function MemberRegister() {
   const navigate = useNavigate()
 
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const [otpSent, setOtpSent] = useState(false)
-  const [otp, setOtp] = useState('')
-  const [verified, setVerified] = useState(false)
   const [captchaChecked, setCaptchaChecked] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -47,28 +44,6 @@ export default function MemberRegister() {
     }))
 
     setError('')
-  }
-
-  const handleSendOtp = () => {
-    if (!formData.email || !formData.email.includes('@')) {
-      setError('Masukkan alamat email yang valid terlebih dahulu.')
-      return
-    }
-
-    setOtpSent(true)
-    setVerified(false)
-    setError('')
-  }
-
-  const handleVerifyOtp = () => {
-    // OTP demo untuk pengembangan frontend.
-    // Nantinya akan diganti dengan Firebase Authentication.
-    if (otp === '123456') {
-      setVerified(true)
-      setError('')
-    } else {
-      setError('Kode OTP tidak sesuai. Gunakan kode demo 123456.')
-    }
   }
 
   const handleSubmit = async (event) => {
@@ -95,11 +70,6 @@ export default function MemberRegister() {
       return
     }
 
-    if (!verified) {
-      setError('Silakan verifikasi OTP terlebih dahulu.')
-      return
-    }
-
     if (!captchaChecked) {
       setError('Silakan konfirmasi verifikasi keamanan.')
       return
@@ -109,15 +79,23 @@ export default function MemberRegister() {
     setIsSubmitting(true)
 
     try {
-      const session = await registerMember({
+      const email = formData.email.trim().toLowerCase()
+
+      await registerMember({
         name: formData.name.trim(),
-        email: formData.email.trim(),
+        email,
         phone: formData.phone.trim(),
         password: formData.password,
       })
 
-      saveSession(session)
-      navigate('/member/dashboard', { replace: true })
+      navigate('/member/login', {
+        replace: true,
+        state: {
+          email,
+          notice:
+            'Registrasi berhasil. Silakan login untuk menerima kode OTP di email Anda.',
+        },
+      })
     } catch (registerError) {
       setError(getErrorMessage(registerError))
     } finally {
@@ -330,59 +308,6 @@ export default function MemberRegister() {
                   {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
-            </div>
-
-            {/* OTP */}
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-xs font-bold text-slate-700">Verifikasi Email</p>
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {verified
-                      ? 'Email berhasil diverifikasi.'
-                      : 'Verifikasi email untuk melanjutkan.'}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleSendOtp}
-                  disabled={verified}
-                  className="rounded-lg bg-[#1d1d47] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#173d6c] disabled:bg-emerald-600"
-                >
-                  {verified ? 'Terverifikasi' : otpSent ? 'Kirim Ulang OTP' : 'Kirim OTP'}
-                </button>
-              </div>
-
-              {otpSent && !verified && (
-                <div className="mt-4">
-                  <input
-                    value={otp}
-                    onChange={(event) => setOtp(event.target.value)}
-                    placeholder="Masukkan kode OTP"
-                    maxLength={6}
-                    inputMode="numeric"
-                    className="h-11 w-full rounded-lg border border-slate-200 px-4 text-sm outline-none focus:border-[#40369d]"
-                  />
-                  <p className="mt-2 text-[10px] text-slate-400">
-                    Kode demo frontend: <strong>123456</strong>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleVerifyOtp}
-                    className="mt-3 w-full rounded-lg border border-[#1d1d47]/20 py-2.5 text-xs font-bold text-[#1d1d47] hover:bg-slate-50"
-                  >
-                    Verifikasi OTP
-                  </button>
-                </div>
-              )}
-
-              {verified && (
-                <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-emerald-600">
-                  <ShieldCheck size={16} />
-                  Email berhasil diverifikasi
-                </div>
-              )}
             </div>
 
             {/* Captcha */}

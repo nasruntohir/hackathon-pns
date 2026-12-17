@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
 import {
   ArrowLeft,
@@ -34,17 +34,18 @@ function formatClock(totalSeconds) {
 
 export default function MemberLogin() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams] = useSearchParams()
 
   const [step, setStep] = useState('credentials')
   const [showPassword, setShowPassword] = useState(false)
   const [formData, setFormData] = useState({
-    email: '',
+    email: location.state?.email || '',
     password: '',
   })
   const [captchaChecked, setCaptchaChecked] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(location.state?.notice || '')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [challengeId, setChallengeId] = useState('')
@@ -557,6 +558,15 @@ export default function MemberLogin() {
                   </p>
                 </div>
               </label>
+
+              {notice && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-700"
+                >
+                  {notice}
+                </div>
+              )}
 
               {error && (
                 <div
