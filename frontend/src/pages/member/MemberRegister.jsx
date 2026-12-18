@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion, useReducedMotion } from 'motion/react'
 import {
@@ -8,23 +8,15 @@ import {
   Crown,
   Eye,
   EyeOff,
-  KeyRound,
   LockKeyhole,
   Mail,
-  MailCheck,
   Phone,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   UserRound,
 } from 'lucide-react'
 import { getErrorMessage } from '../service/api'
-import {
-  registerMember,
-  resendMemberOtp,
-  saveSession,
-  verifyMemberOtp,
-} from '../service/memberService'
+import { registerMember, saveSession } from '../service/memberService'
 import { LogoMark } from '../auth/AuthParts'
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -51,13 +43,6 @@ const fadeUp = {
   },
 }
 
-function formatClock(totalSeconds) {
-  const seconds = Math.max(0, Number(totalSeconds) || 0)
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
-  return `${mins}:${String(secs).padStart(2, '0')}`
-}
-
 function MemberWave() {
   return (
     <svg
@@ -77,12 +62,9 @@ export default function MemberRegister() {
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
 
-  const [step, setStep] = useState('form')
   const [showPassword, setShowPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const [captchaChecked, setCaptchaChecked] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const [formData, setFormData] = useState({
@@ -92,44 +74,6 @@ export default function MemberRegister() {
     password: '',
     confirmPassword: '',
   })
-
-  const [challengeId, setChallengeId] = useState('')
-  const [maskedEmail, setMaskedEmail] = useState('')
-  const [otp, setOtp] = useState('')
-  const [devCode, setDevCode] = useState('')
-  const [expiresAt, setExpiresAt] = useState(0)
-  const [resendAt, setResendAt] = useState(0)
-  const [resendLoading, setResendLoading] = useState(false)
-  const [now, setNow] = useState(0)
-
-  useEffect(() => {
-    if (step !== 'otp') return undefined
-
-    const timer = window.setInterval(() => {
-      setNow(Date.now())
-    }, 1000)
-
-    return () => window.clearInterval(timer)
-  }, [step])
-
-  const expiresLeft =
-    step === 'otp' ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : 0
-  const resendLeft =
-    step === 'otp' ? Math.max(0, Math.ceil((resendAt - now) / 1000)) : 0
-  const busy = isSubmitting || resendLoading
-
-  function applyChallenge(challenge, message) {
-    const current = Date.now()
-
-    setChallengeId(challenge.challengeId)
-    setMaskedEmail(challenge.emailMasked)
-    setDevCode(challenge.devCode || '')
-    setExpiresAt(current + challenge.expiresIn * 1000)
-    setResendAt(current + challenge.resendAfter * 1000)
-    setNow(current)
-    setOtp('')
-    setNotice(message)
-  }
 
   const handleChange = (event) => {
     const { name, value } = event.target
@@ -144,7 +88,7 @@ export default function MemberRegister() {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (busy) return
+    if (isSubmitting) return
 
     if (
       !formData.name ||
@@ -167,106 +111,24 @@ export default function MemberRegister() {
       return
     }
 
-    if (!captchaChecked) {
-      setError('Silakan konfirmasi verifikasi keamanan.')
-      return
-    }
-
     setError('')
-    setNotice('')
     setIsSubmitting(true)
 
     try {
-      const challenge = await registerMember({
+      const session = await registerMember({
         name: formData.name.trim(),
         email: formData.email.trim().toLowerCase(),
         phone: formData.phone.trim(),
         password: formData.password,
       })
 
-      applyChallenge(
-        challenge,
-        'Kode OTP telah dikirim ke email Anda untuk verifikasi pendaftaran.'
-      )
-      setStep('otp')
-      setCaptchaChecked(false)
-      setFormData((previous) => ({
-        ...previous,
-        password: '',
-        confirmPassword: '',
-      }))
+      saveSession(session)
+      navigate('/member/dashboard', { replace: true })
     } catch (registerError) {
       setError(getErrorMessage(registerError))
     } finally {
       setIsSubmitting(false)
     }
-  }
-
-  const handleVerify = async (event) => {
-    event.preventDefault()
-    if (busy) return
-
-    setError('')
-    setNotice('')
-
-    if (otp.length !== 6) {
-      setError('Masukkan 6 digit kode OTP.')
-      return
-    }
-
-    if (expiresLeft <= 0) {
-      setError('Kode OTP sudah kedaluwarsa. Silakan minta kode baru.')
-      return
-    }
-
-    setIsSubmitting(true)
-
-    try {
-      const session = await verifyMemberOtp({
-        challengeId,
-        code: otp,
-      })
-
-      saveSession(session)
-      navigate('/member/dashboard', { replace: true })
-    } catch (verifyError) {
-      setError(getErrorMessage(verifyError))
-      setNow(Date.now())
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  const handleResend = async () => {
-    if (busy || resendLeft > 0) return
-
-    setError('')
-    setNotice('')
-
-    setResendLoading(true)
-
-    try {
-      const challenge = await resendMemberOtp({ challengeId })
-      applyChallenge(challenge, 'Kode OTP baru telah dikirim ke email Anda.')
-    } catch (resendError) {
-      setError(getErrorMessage(resendError))
-    } finally {
-      setResendLoading(false)
-    }
-  }
-
-  const backToForm = () => {
-    if (busy) return
-
-    setStep('form')
-    setChallengeId('')
-    setMaskedEmail('')
-    setOtp('')
-    setDevCode('')
-    setError('')
-    setNotice('')
-    setCaptchaChecked(false)
-    setNow(0)
   }
 
   const inputClass =
@@ -454,12 +316,12 @@ export default function MemberRegister() {
           >
             <div className="relative">
               <div
-                className="absolute -inset-1.5 rounded-[36px] bg-gradient-to-br from-[#8fb5f1]/40 via-[#c7c2f4]/30 to-[#40369d]/30 opacity-70 blur-2xl"
+                className="pointer-events-none absolute -inset-1.5 rounded-[36px] bg-gradient-to-br from-[#8fb5f1]/40 via-[#c7c2f4]/30 to-[#40369d]/30 opacity-70 blur-2xl"
                 aria-hidden="true"
               />
 
               <form
-                onSubmit={step === 'otp' ? handleVerify : handleSubmit}
+                onSubmit={handleSubmit}
                 noValidate
               >
                 <div className="grad-brand fx-panel relative overflow-hidden rounded-[32px] p-5 sm:p-6">
@@ -497,29 +359,19 @@ export default function MemberRegister() {
                       }}
                       className="fx-glass flex h-11 w-11 items-center justify-center rounded-xl text-white"
                     >
-                      {step === 'otp' ? (
-                        <KeyRound size={20} />
-                      ) : (
-                        <LockKeyhole size={20} />
-                      )}
+                      <LockKeyhole size={20} />
                     </motion.span>
 
                     <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-[#8fb5f1]">
-                      {step === 'otp'
-                        ? 'Email Verification'
-                        : 'Create Your Account'}
+                      Create Your Account
                     </p>
 
                     <h2 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-white sm:text-3xl">
-                      {step === 'otp'
-                        ? 'Verifikasi email Anda'
-                        : 'Daftar sebagai member'}
+                      Daftar sebagai member
                     </h2>
 
                     <p className="mt-2 text-xs leading-5 text-white/80">
-                      {step === 'otp'
-                        ? 'Masukkan 6 digit kode OTP yang dikirim ke email Anda untuk menyelesaikan pendaftaran.'
-                        : 'Lengkapi informasi berikut untuk membuat akun BIRONA Anda. Kode OTP akan dikirim ke email untuk verifikasi.'}
+                      Lengkapi informasi berikut untuk membuat akun BIRONA Anda.
                     </p>
 
                     <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-gradient-to-r from-[#1c1463]/70 to-white/10 px-4 py-3 shadow-inner">
@@ -530,9 +382,7 @@ export default function MemberRegister() {
                         />
                         <div className="min-w-0">
                           <p className="text-[10px] text-white/60">
-                            {step === 'otp'
-                              ? 'Verifikasi akun'
-                              : 'Mendaftar sebagai'}
+                            Mendaftar sebagai
                           </p>
                           <p className="truncate text-sm font-bold text-white">
                             Member BIRONA
@@ -544,93 +394,6 @@ export default function MemberRegister() {
                       </span>
                     </div>
 
-                    {step === 'otp' ? (
-                      <div className="mt-5 space-y-4">
-                        <div className="fx-glass flex items-center justify-between gap-3 rounded-xl px-4 py-3">
-                          <div className="min-w-0">
-                            <p className="text-[10px] text-white/60">
-                              Kode OTP dikirim ke
-                            </p>
-                            <p className="truncate text-sm font-bold text-white">
-                              {maskedEmail || 'email Anda'}
-                            </p>
-                          </div>
-                          <MailCheck
-                            size={20}
-                            className="shrink-0 text-[#8fb5f1]"
-                          />
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="otp"
-                            className="mb-1.5 block pl-3 text-xs font-medium text-white"
-                          >
-                            Kode OTP
-                          </label>
-
-                          <div className="relative">
-                            <KeyRound
-                              size={17}
-                              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/85"
-                            />
-
-                            <input
-                              id="otp"
-                              type="text"
-                              name="otp"
-                              inputMode="numeric"
-                              autoComplete="one-time-code"
-                              autoFocus
-                              value={otp}
-                              onChange={(event) => {
-                                setOtp(
-                                  event.target.value
-                                    .replace(/\D/g, '')
-                                    .slice(0, 6)
-                                )
-                                setError('')
-                              }}
-                              placeholder="Masukkan 6 digit kode"
-                              className="fx-input h-12 w-full rounded-xl pl-11 pr-4 text-center text-lg font-bold tracking-[0.3em] text-white placeholder:text-sm placeholder:font-normal placeholder:tracking-normal"
-                            />
-                          </div>
-                        </div>
-
-                        {devCode && (
-                          <div className="rounded-xl border border-amber-300/30 bg-amber-300/15 px-4 py-3 text-xs leading-5 text-amber-50">
-                            Mode pengembangan: kode OTP{' '}
-                            <strong className="font-bold tracking-widest">
-                              {devCode}
-                            </strong>
-                          </div>
-                        )}
-
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-white/75">
-                          <span>
-                            {expiresLeft > 0
-                              ? `Kode berlaku ${formatClock(expiresLeft)}`
-                              : 'Kode sudah kedaluwarsa'}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={handleResend}
-                            disabled={busy || resendLeft > 0}
-                            className="inline-flex items-center gap-1 font-semibold text-[#8fb5f1] transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8fb5f1]"
-                          >
-                            <RefreshCw
-                              size={13}
-                              className={resendLoading ? 'animate-spin' : ''}
-                            />
-                            {resendLoading
-                              ? 'Mengirim...'
-                              : resendLeft > 0
-                                ? `Kirim ulang (${resendLeft}s)`
-                                : 'Kirim ulang kode'}
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
                       <div className="mt-5 space-y-4">
                         <div>
                           <label
@@ -798,36 +561,7 @@ export default function MemberRegister() {
                           </div>
                         </div>
 
-                        <label className="fx-glass flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3.5 text-sm text-white transition hover:bg-white/15">
-                          <input
-                            type="checkbox"
-                            checked={captchaChecked}
-                            onChange={(event) =>
-                              setCaptchaChecked(event.target.checked)
-                            }
-                            className="h-5 w-5 shrink-0 cursor-pointer accent-[#8fb5f1]"
-                          />
-
-                          <span className="flex-1 text-xs font-medium sm:text-sm">
-                            Saya bukan robot
-                          </span>
-
-                          <ShieldCheck
-                            size={20}
-                            className="shrink-0 text-white/90"
-                          />
-                        </label>
                       </div>
-                    )}
-
-                    {notice && (
-                      <div
-                        role="status"
-                        className="mt-4 rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-4 py-3 text-xs leading-5 text-emerald-50"
-                      >
-                        {notice}
-                      </div>
-                    )}
 
                     {error && (
                       <div
@@ -846,13 +580,7 @@ export default function MemberRegister() {
                     disabled={isSubmitting}
                     className="grad-stat fx-chip group flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white transition duration-300 hover:brightness-125 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8fb5f1]"
                   >
-                    {step === 'otp'
-                      ? isSubmitting
-                        ? 'Memverifikasi...'
-                        : 'Verifikasi & Buat Akun'
-                      : isSubmitting
-                        ? 'Mengirim OTP...'
-                        : 'Daftar & Kirim OTP'}
+                    {isSubmitting ? 'Mendaftar...' : 'Daftar'}
                     <ArrowRight
                       size={17}
                       className="transition-transform duration-300 group-hover:translate-x-1"
@@ -861,17 +589,6 @@ export default function MemberRegister() {
                 </div>
               </form>
             </div>
-
-            {step === 'otp' && (
-              <button
-                type="button"
-                onClick={backToForm}
-                disabled={busy}
-                className="mx-auto mt-4 block text-xs font-semibold text-[#40369d] transition hover:text-[#1c1463] hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8fb5f1]"
-              >
-                Ubah data pendaftaran
-              </button>
-            )}
 
             <div className="my-5 flex items-center gap-3">
               <div className="h-px flex-1 bg-slate-200" />
@@ -891,9 +608,7 @@ export default function MemberRegister() {
 
             <p className="mt-5 flex items-center justify-center gap-2 text-center text-[11px] text-slate-500">
               <ShieldCheck size={15} className="shrink-0 text-amber-500" />
-              {step === 'otp'
-                ? 'Jangan bagikan kode OTP kepada siapa pun.'
-                : 'Email Anda akan diverifikasi dengan kode OTP saat pendaftaran.'}
+              Akun Member langsung aktif setelah pendaftaran.
             </p>
           </motion.div>
         </div>

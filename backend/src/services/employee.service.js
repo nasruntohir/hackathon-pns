@@ -122,20 +122,74 @@ async function updateEmployee(employeeId, patch) {
     );
   }
 
-  const payload = {
+  const current = snapshot.val();
+  const updates = {
     ...patch,
     updated_at: nowIso(),
   };
 
-  await ref.update(payload);
+  // Password hanya diubah jika diisi, dan selalu disimpan sebagai hash.
+  if (Object.prototype.hasOwnProperty.call(updates, "password")) {
+    const password = String(updates.password || "");
+    delete updates.password;
+
+    if (password) {
+      updates.password_hash = await bcrypt.hash(
+        password,
+        SALT_ROUNDS
+      );
+    }
+  }
+
+  // Pastikan email tetap unik antar karyawan.
+  if (updates.email !== undefined) {
+    const email = String(updates.email || "")
+      .trim()
+      .toLowerCase();
+
+    if (!email) {
+      throw new AppError("Email wajib diisi", 400);
+    }
+
+    if (
+      email !==
+      String(current.email || "").trim().toLowerCase()
+    ) {
+      const employeesSnapshot = await db
+        .ref(EMPLOYEES_PATH)
+        .once("value");
+      const employees = employeesSnapshot.val() || {};
+
+      const duplicate = Object.entries(employees).find(
+        ([id, employee]) =>
+          id !== employeeId &&
+          employee &&
+          String(employee.email || "")
+            .trim()
+            .toLowerCase() === email
+      );
+
+      if (duplicate) {
+        throw new AppError(
+          "Email sudah digunakan oleh karyawan lain",
+          409,
+          "EMAIL_ALREADY_EXISTS"
+        );
+      }
+    }
+
+    updates.email = email;
+  }
+
+  await ref.update(updates);
 
   return sanitizeEmployee(employeeId, {
-    ...snapshot.val(),
-    ...payload,
+    ...current,
+    ...updates,
   });
 }
 
-async function deactivateEmployee(employeeId) {
+async function deleteEmployee(employeeId) {
   const ref = db.ref(
     `${EMPLOYEES_PATH}/${employeeId}`
   );
@@ -150,17 +204,11 @@ async function deactivateEmployee(employeeId) {
     );
   }
 
-  const payload = {
-    is_active: false,
-    updated_at: nowIso(),
-  };
+  const employee = sanitizeEmployee(employeeId, snapshot.val());
 
-  await ref.update(payload);
+  await ref.remove();
 
-  return sanitizeEmployee(employeeId, {
-    ...snapshot.val(),
-    ...payload,
-  });
+  return employee;
 }
 
 module.exports = {
@@ -168,5 +216,5 @@ module.exports = {
   getEmployeeById,
   createEmployee,
   updateEmployee,
-  deactivateEmployee,
+  deleteEmployee,
 };

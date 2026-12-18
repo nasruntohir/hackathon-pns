@@ -3,11 +3,6 @@ const app = require("../src/app");
 const db = require("../src/config/firebase");
 const { createEmployee } = require("../src/services/employee.service");
 
-process.env.OTP_DEV_MODE = "true";
-process.env.OTP_DEV_SHOW_CODE = "true";
-process.env.SMTP_HOST = "";
-process.env.SMTP_FROM = "";
-
 const failures = [];
 
 function check(label, condition, detail = "") {
@@ -53,7 +48,6 @@ async function main() {
   let tempMember = null;
   let tempOrderId = null;
   const tempMenuIds = [];
-  let pendingChallengeId = null;
 
   try {
     const health = await call("/api/health");
@@ -114,11 +108,9 @@ async function main() {
     const employeeLoginData = employeeLogin.body?.data;
 
     check(
-      "employee login without OTP",
+      "employee login",
       employeeLogin.status === 200 &&
         Boolean(employeeLoginData?.token) &&
-        employeeLoginData?.otp_required !== true &&
-        !employeeLoginData?.challenge_id &&
         employeeLoginData?.user?.role === "employee",
       employeeLogin.body?.message || `status ${employeeLogin.status}`
     );
@@ -258,89 +250,19 @@ async function main() {
       }),
     });
     const registerData = memberRegister.body?.data;
-    pendingChallengeId = registerData?.challenge_id || null;
+    tempMember = registerData?.member || null;
+    const memberToken = registerData?.token;
 
     check(
-      "member registration requests email OTP",
-      memberRegister.status === 200 &&
-        registerData?.otp_required === true &&
-        Boolean(registerData?.challenge_id) &&
-        Boolean(registerData?.email_masked) &&
-        !registerData?.token,
-      memberRegister.body?.message || `status ${memberRegister.status}`
-    );
-    check(
-      "dev OTP code available for smoke test",
-      /^\d{6}$/.test(String(registerData?.dev_code || ""))
-    );
-
-    if (!registerData?.challenge_id || !registerData?.dev_code) return;
-
-    const resend = await call("/api/auth/otp/resend", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: registerData.challenge_id,
-      }),
-    });
-    check(
-      "registration OTP resend cooldown enforced",
-      resend.status === 429 && resend.body?.code === "OTP_RESEND_COOLDOWN"
-    );
-
-    const wrongCode =
-      registerData.dev_code === "000000" ? "111111" : "000000";
-
-    const wrongOtp = await call("/api/auth/otp/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: registerData.challenge_id,
-        code: wrongCode,
-      }),
-    });
-    check(
-      "wrong registration OTP rejected",
-      wrongOtp.status === 401 && wrongOtp.body?.code === "INVALID_OTP"
-    );
-
-    const verify = await call("/api/auth/otp/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: registerData.challenge_id,
-        code: registerData.dev_code,
-      }),
-    });
-
-    const verifiedData = verify.body?.data;
-    const memberToken = verifiedData?.token;
-    tempMember = verifiedData?.member || null;
-
-    check(
-      "member registration OTP verified",
-      verify.status === 200 &&
+      "member registration creates account directly",
+      memberRegister.status === 201 &&
         Boolean(memberToken) &&
         Boolean(tempMember?.id) &&
         tempMember?.email === smokeMemberEmail,
-      verify.body?.message || `status ${verify.status}`
+      memberRegister.body?.message || `status ${memberRegister.status}`
     );
 
-    if (memberToken) pendingChallengeId = null;
     if (!memberToken) return;
-
-    const replay = await call("/api/auth/otp/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        challenge_id: registerData.challenge_id,
-        code: registerData.dev_code,
-      }),
-    });
-    check(
-      "registration OTP is single use",
-      replay.status === 401 && replay.body?.code === "OTP_EXPIRED"
-    );
 
     const duplicateRegister = await call("/api/auth/member/register", {
       method: "POST",
@@ -353,7 +275,7 @@ async function main() {
       }),
     });
     check(
-      "duplicate registration rejected before OTP",
+      "duplicate registration rejected",
       duplicateRegister.status === 409 &&
         duplicateRegister.body?.code === "DUPLICATE_MEMBER"
     );
@@ -368,10 +290,9 @@ async function main() {
     });
 
     check(
-      "wrong member password rejected without OTP",
+      "wrong member password rejected",
       wrongMemberLogin.status === 401 &&
-        wrongMemberLogin.body?.code === "INVALID_CREDENTIALS" &&
-        !wrongMemberLogin.body?.data?.challenge_id
+        wrongMemberLogin.body?.code === "INVALID_CREDENTIALS"
     );
 
     const memberLogin = await call("/api/auth/member/login", {
@@ -386,12 +307,10 @@ async function main() {
     const memberLoginData = memberLogin.body?.data;
 
     check(
-      "member login without OTP",
+      "member login",
       memberLogin.status === 200 &&
         Boolean(memberLoginData?.token) &&
-        memberLoginData?.member?.email === smokeMemberEmail &&
-        memberLoginData?.otp_required !== true &&
-        !memberLoginData?.challenge_id,
+        memberLoginData?.member?.email === smokeMemberEmail,
       memberLogin.body?.message || `status ${memberLogin.status}`
     );
 
@@ -628,13 +547,6 @@ async function main() {
 
     for (const menuId of tempMenuIds) {
       await db.ref(`menus/${menuId}`).remove().catch(() => {});
-    }
-
-    if (pendingChallengeId) {
-      await db
-        .ref(`registrationChallenges/${pendingChallengeId}`)
-        .remove()
-        .catch(() => {});
     }
 
     if (tempEmployeeId) {

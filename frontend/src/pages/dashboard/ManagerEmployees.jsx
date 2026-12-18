@@ -6,6 +6,7 @@ import {
   CircleOff,
   Pencil,
   Search,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -51,6 +52,7 @@ export default function ManagerEmployees() {
   const [filter, setFilter] = useState('all')
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
   const [form, setForm] = useState(EMPTY_FORM)
 
   async function loadEmployees() {
@@ -127,8 +129,14 @@ export default function ManagerEmployees() {
         throw new Error('Nama dan email wajib diisi.')
       }
 
+      const email = form.email.trim().toLowerCase()
+
       if (!editing && form.password.length < 8) {
         throw new Error('Password minimal 8 karakter.')
+      }
+
+      if (editing && form.password && form.password.length < 8) {
+        throw new Error('Password baru minimal 8 karakter.')
       }
 
       if (editing) {
@@ -136,8 +144,10 @@ export default function ManagerEmployees() {
           method: 'PATCH',
           body: JSON.stringify({
             name: form.name.trim(),
+            email,
             position: form.position.trim(),
             phone: form.phone.trim(),
+            ...(form.password ? { password: form.password } : {}),
           }),
         })
         setEmployees((items) =>
@@ -149,7 +159,7 @@ export default function ManagerEmployees() {
           method: 'POST',
           body: JSON.stringify({
             name: form.name.trim(),
-            email: form.email.trim().toLowerCase(),
+            email,
             password: form.password,
             position: form.position.trim(),
             phone: form.phone.trim(),
@@ -186,6 +196,27 @@ export default function ManagerEmployees() {
     }
   }
 
+  async function deleteEmployee(employee) {
+    const confirmed = window.confirm(
+      `Hapus karyawan "${employee.name}"? Akun yang dihapus tidak dapat dikembalikan.`,
+    )
+    if (!confirmed) return
+
+    setError('')
+    setNotice('')
+    setDeletingId(employee.id)
+
+    try {
+      await apiRequest(`/api/employees/${employee.id}`, { method: 'DELETE' })
+      setEmployees((items) => items.filter((item) => item.id !== employee.id))
+      setNotice(`Karyawan ${employee.name} berhasil dihapus.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   const activeCount = employees.filter((employee) => employee.is_active !== false).length
   const inactiveCount = employees.length - activeCount
 
@@ -195,7 +226,7 @@ export default function ManagerEmployees() {
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#4a86c3]">Manajemen Tim</p>
           <h1 className="mt-1 text-2xl font-bold text-[#1c1463] sm:text-3xl">Kelola Akun Karyawan</h1>
-          <p className="mt-1 text-sm text-slate-500">Buat akun baru dan atur status akses karyawan.</p>
+          <p className="mt-1 text-sm text-slate-500">Buat akun baru, atur status akses, atau hapus karyawan.</p>
         </div>
         <button
           type="button"
@@ -303,6 +334,16 @@ export default function ManagerEmployees() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => deleteEmployee(employee)}
+                            disabled={deletingId === employee.id}
+                            title="Hapus karyawan"
+                            aria-label={`Hapus ${employee.name}`}
+                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => toggleStatus(employee)}
                             className={`rounded-lg px-3 py-2 text-xs font-bold ${active ? 'border border-red-200 bg-red-50 text-red-700 hover:bg-red-100' : 'border border-green-200 bg-green-50 text-green-700 hover:bg-green-100'}`}
                           >
@@ -339,14 +380,12 @@ export default function ManagerEmployees() {
               </label>
               <label className="text-xs font-bold text-[#1c1463] sm:col-span-2">
                 Email
-                <input type="email" disabled={Boolean(editing)} value={form.email} onChange={(event) => setForm((value) => ({ ...value, email: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none disabled:bg-slate-100 disabled:text-slate-500 focus:border-[#4128c8]" />
+                <input type="email" value={form.email} onChange={(event) => setForm((value) => ({ ...value, email: event.target.value }))} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#4128c8]" />
               </label>
-              {!editing && (
-                <label className="text-xs font-bold text-[#1c1463] sm:col-span-2">
-                  Password
-                  <input type="password" value={form.password} onChange={(event) => setForm((value) => ({ ...value, password: event.target.value }))} placeholder="Minimal 8 karakter" className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#4128c8]" />
-                </label>
-              )}
+              <label className="text-xs font-bold text-[#1c1463] sm:col-span-2">
+                {editing ? 'Password Baru (opsional)' : 'Password'}
+                <input type="password" value={form.password} onChange={(event) => setForm((value) => ({ ...value, password: event.target.value }))} placeholder={editing ? 'Kosongkan jika tidak diubah' : 'Minimal 8 karakter'} className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#4128c8]" />
+              </label>
               <label className="text-xs font-bold text-[#1c1463]">
                 Posisi
                 <input value={form.position} onChange={(event) => setForm((value) => ({ ...value, position: event.target.value }))} placeholder="Contoh: Kasir" className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-[#4128c8]" />

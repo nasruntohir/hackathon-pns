@@ -212,15 +212,19 @@ export default function Login() {
             <SubmitButton loading={loading}>Masuk</SubmitButton>
           </div>
 
-          <p className="mt-5 text-center text-xs text-black">
-            Akun Manager/Karyawan dibuat oleh Manager.
-          </p>
-          <p className="mt-2 text-center text-xs text-black">
-            Ingin bergabung sebagai Member?{' '}
-            <Link to="/member/register" className="font-bold text-[#0a63c9] hover:underline">
-              Daftar sekarang
-            </Link>
-          </p>
+          {roleKey !== 'karyawan' && (
+            <>
+              <p className="mt-5 text-center text-xs text-black">
+                Akun Manager/Karyawan dibuat oleh Manager.
+              </p>
+              <p className="mt-2 text-center text-xs text-black">
+                Ingin bergabung sebagai Member?{' '}
+                <Link to="/member/register" className="font-bold text-[#0a63c9] hover:underline">
+                  Daftar sekarang
+                </Link>
+              </p>
+            </>
+          )}
           <div className="mt-5">
             <SecureNote>Login aman dengan email dan password</SecureNote>
           </div>

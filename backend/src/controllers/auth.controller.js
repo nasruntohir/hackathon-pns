@@ -9,11 +9,6 @@ const {
   findByPhone,
   getMemberPayload,
 } = require("../services/member.service");
-const {
-  beginRegistrationOtp,
-  resendRegistrationOtp,
-  verifyRegistrationOtp,
-} = require("../services/otp.service");
 
 async function register(req, res) {
   const name = String(req.body.name || "").trim();
@@ -46,20 +41,17 @@ async function register(req, res) {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const challenge = await beginRegistrationOtp({
-    name,
-    email,
-    phone,
-    passwordHash,
-  });
+  const created = await createMember({ name, email, phone, passwordHash });
+  const member = await getMemberPayload(created.id);
 
   return ok(
     res,
     {
-      otp_required: true,
-      ...challenge,
+      token: signMemberToken(created.id),
+      member,
     },
-    "Kode OTP telah dikirim ke email untuk verifikasi pendaftaran"
+    "Registrasi berhasil",
+    201
   );
 }
 
@@ -73,7 +65,7 @@ async function login(req, res) {
 
   const member = await findByEmail(email);
 
-  if (!member) {
+  if (!member || !member.password_hash) {
     throw new AppError("Email atau password salah", 401, "INVALID_CREDENTIALS");
   }
 
@@ -103,72 +95,4 @@ async function login(req, res) {
   );
 }
 
-async function verifyOtp(req, res) {
-  const challengeId = req.body.challenge_id || req.body.challengeId;
-  const code = req.body.code;
-  const registration = await verifyRegistrationOtp({ challengeId, code });
-
-  if (
-    !registration.name ||
-    !registration.email ||
-    !registration.phone ||
-    !registration.password_hash
-  ) {
-    throw new AppError(
-      "Data pendaftaran tidak lengkap. Silakan daftar ulang.",
-      400,
-      "INVALID_REGISTRATION"
-    );
-  }
-
-  let created;
-
-  try {
-    created = await createMember({
-      name: registration.name,
-      email: registration.email,
-      phone: registration.phone,
-      passwordHash: registration.password_hash,
-    });
-  } catch (error) {
-    if (
-      error.code === "DUPLICATE_MEMBER" ||
-      error.status === 409 ||
-      error.statusCode === 409
-    ) {
-      throw new AppError(
-        "Email atau nomor WhatsApp sudah terdaftar. Silakan login.",
-        409,
-        "DUPLICATE_MEMBER"
-      );
-    }
-    throw error;
-  }
-
-  const member = await getMemberPayload(created.id);
-
-  return ok(
-    res,
-    {
-      token: signMemberToken(created.id),
-      member,
-    },
-    "Registrasi berhasil"
-  );
-}
-
-async function resendOtp(req, res) {
-  const challengeId = req.body.challenge_id || req.body.challengeId;
-  const challenge = await resendRegistrationOtp({ challengeId });
-
-  return ok(
-    res,
-    {
-      otp_required: true,
-      ...challenge,
-    },
-    "Kode OTP baru telah dikirim ke email"
-  );
-}
-
-module.exports = { register, login, verifyOtp, resendOtp };
+module.exports = { register, login };

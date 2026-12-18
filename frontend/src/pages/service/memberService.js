@@ -4,28 +4,11 @@ export async function registerMember(payload) {
   const { data } = await api.post('/auth/member/register', payload)
   const result = data?.data || {}
 
-  if (!result.otp_required) {
-    throw new Error('Registrasi Member wajib verifikasi OTP email.')
+  if (!result.token || !result.member) {
+    throw new Error('Respons registrasi Member dari server tidak valid.')
   }
 
-  return {
-    otpRequired: true,
-    ...otpChallenge(result),
-  }
-}
-
-function otpChallenge(data) {
-  if (!data?.challenge_id) {
-    throw new Error('Respons OTP dari server tidak valid.')
-  }
-
-  return {
-    challengeId: data.challenge_id,
-    emailMasked: data.email_masked || '',
-    expiresIn: Number(data.expires_in) || 300,
-    resendAfter: Number(data.resend_after) || 60,
-    devCode: data.dev_code ? String(data.dev_code) : '',
-  }
+  return { token: result.token, member: result.member }
 }
 
 export async function loginMember(payload) {
@@ -37,28 +20,6 @@ export async function loginMember(payload) {
   }
 
   return { token: result.token, member: result.member }
-}
-
-export async function verifyMemberOtp({ challengeId, code }) {
-  const { data } = await api.post('/auth/otp/verify', {
-    challenge_id: challengeId,
-    code,
-  })
-  const result = data?.data || {}
-
-  if (!result.token || !result.member) {
-    throw new Error('Respons verifikasi OTP dari server tidak valid.')
-  }
-
-  return { token: result.token, member: result.member }
-}
-
-export async function resendMemberOtp({ challengeId }) {
-  const { data } = await api.post('/auth/otp/resend', {
-    challenge_id: challengeId,
-  })
-
-  return otpChallenge(data?.data)
 }
 
 export async function getMe() {

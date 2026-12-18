@@ -10,8 +10,12 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+function normalizeEmail(email) {
+  return String(email || "").trim().toLowerCase();
+}
+
 function emailKey(email) {
-  return Buffer.from(String(email).toLowerCase()).toString("base64url");
+  return Buffer.from(normalizeEmail(email)).toString("base64url");
 }
 
 function publicMember(memberId, member) {
@@ -46,14 +50,30 @@ async function findById(memberId) {
 }
 
 async function findByEmail(email) {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+
   const snapshot = await db
-    .ref(`${EMAIL_INDEX}/${emailKey(email)}`)
+    .ref(`${EMAIL_INDEX}/${emailKey(normalized)}`)
     .once("value");
 
   const memberId = snapshot.val();
-  if (!memberId) return null;
 
-  return findRawById(memberId);
+  if (memberId) {
+    const member = await findRawById(memberId);
+    if (member) return member;
+  }
+
+  // Fallback untuk member lama yang belum punya entri di index email.
+  const membersSnapshot = await db.ref(MEMBERS_PATH).once("value");
+  const members = membersSnapshot.val() || {};
+
+  const match = Object.entries(members).find(
+    ([, member]) =>
+      member && normalizeEmail(member.email) === normalized
+  );
+
+  return match ? { id: match[0], ...match[1] } : null;
 }
 
 async function findByPhone(phone) {

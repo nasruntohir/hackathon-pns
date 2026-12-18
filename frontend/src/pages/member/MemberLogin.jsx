@@ -67,7 +67,6 @@ export default function MemberLogin() {
     email: location.state?.email || '',
     password: '',
   })
-  const [captchaChecked, setCaptchaChecked] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState(location.state?.notice || '')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -99,11 +98,6 @@ export default function MemberLogin() {
 
     if (!formData.email || !formData.password) {
       setError('Email dan password wajib diisi.')
-      return
-    }
-
-    if (!captchaChecked) {
-      setError('Silakan konfirmasi verifikasi keamanan terlebih dahulu.')
       return
     }
 
@@ -311,7 +305,7 @@ export default function MemberLogin() {
           >
             <div className="relative">
               <div
-                className="absolute -inset-1.5 rounded-[36px] bg-gradient-to-br from-[#8fb5f1]/40 via-[#c7c2f4]/30 to-[#40369d]/30 opacity-70 blur-2xl"
+                className="pointer-events-none absolute -inset-1.5 rounded-[36px] bg-gradient-to-br from-[#8fb5f1]/40 via-[#c7c2f4]/30 to-[#40369d]/30 opacity-70 blur-2xl"
                 aria-hidden="true"
               />
 
@@ -469,26 +463,6 @@ export default function MemberLogin() {
                         </button>
                       </div>
                     </div>
-
-                    <label className="fx-glass flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3.5 text-sm text-white transition hover:bg-white/15">
-                      <input
-                        type="checkbox"
-                        checked={captchaChecked}
-                        onChange={(event) =>
-                          setCaptchaChecked(event.target.checked)
-                        }
-                        className="h-5 w-5 shrink-0 cursor-pointer accent-[#8fb5f1]"
-                      />
-
-                      <span className="flex-1 text-xs font-medium sm:text-sm">
-                        Saya bukan robot
-                      </span>
-
-                      <ShieldCheck
-                        size={20}
-                        className="shrink-0 text-white/90"
-                      />
-                    </label>
 
                     {notice && (
                       <div

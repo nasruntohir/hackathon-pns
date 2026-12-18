@@ -55,6 +55,25 @@ function parseEmployeePatch(body) {
     patch.phone = parsePhone(body.phone);
   }
 
+  if (body.email !== undefined) {
+    patch.email = parseEmail(body.email);
+  }
+
+  if (body.password !== undefined) {
+    const password = String(body.password || "");
+
+    if (password) {
+      if (password.length < 8) {
+        throw new AppError(
+          "Password minimal 8 karakter",
+          400
+        );
+      }
+
+      patch.password = password;
+    }
+  }
+
   if (body.is_active !== undefined) {
     patch.is_active = Boolean(body.is_active);
   }
@@ -124,11 +143,11 @@ async function update(req, res) {
 }
 
 async function remove(req, res) {
-  const employee = await employeeService.deactivateEmployee(
+  const employee = await employeeService.deleteEmployee(
     req.params.id
   );
 
-  return ok(res, employee, "Karyawan berhasil dinonaktifkan");
+  return ok(res, employee, "Karyawan berhasil dihapus");
 }
 
 module.exports = {

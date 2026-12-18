@@ -36,6 +36,36 @@ function employeeUser(employeeId, employee) {
   };
 }
 
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+// Cocokkan email tanpa membedakan huruf besar/kecil. Data karyawan dibaca
+// langsung dari node employees supaya login tidak bergantung pada index
+// Firebase atau format email yang tersimpan.
+async function findEmployeeByEmail(email) {
+  const target = normalizeEmail(email);
+  if (!target) return null;
+
+  const snapshot = await db.ref("employees").once("value");
+  const employees = snapshot.val() || {};
+
+  const matches = Object.entries(employees).filter(
+    ([, employee]) =>
+      employee && normalizeEmail(employee.email) === target
+  );
+
+  if (!matches.length) return null;
+
+  const preferred =
+    matches.find(
+      ([, employee]) =>
+        employee.is_active !== false && Boolean(employee.password_hash)
+    ) || matches[0];
+
+  return { employeeId: preferred[0], employee: preferred[1] };
+}
+
 async function managerLogin(req, res) {
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
@@ -60,25 +90,20 @@ async function managerLogin(req, res) {
 }
 
 async function employeeLogin(req, res) {
-  const email = String(req.body.email || "").trim().toLowerCase();
+  const email = normalizeEmail(req.body.email);
   const password = String(req.body.password || "");
 
   if (!email || !password) {
     throw new AppError("Email dan password wajib diisi", 400);
   }
 
-  const snapshot = await db
-    .ref("employees")
-    .orderByChild("email")
-    .equalTo(email)
-    .once("value");
+  const match = await findEmployeeByEmail(email);
 
-  if (!snapshot.exists()) {
+  if (!match) {
     throw new AppError("Email atau password salah", 401);
   }
 
-  const employees = snapshot.val();
-  const [employeeId, employee] = Object.entries(employees)[0];
+  const { employeeId, employee } = match;
 
   if (!employee || employee.is_active === false) {
     throw new AppError("Akun karyawan tidak aktif", 403);
