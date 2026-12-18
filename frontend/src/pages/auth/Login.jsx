@@ -213,8 +213,11 @@ export default function Login() {
           </div>
 
           <p className="mt-5 text-center text-xs text-black">
-            Belum memiliki akun?{' '}
-            <Link to="/register" className="font-bold text-[#0a63c9] hover:underline">
+            Akun Manager/Karyawan dibuat oleh Manager.
+          </p>
+          <p className="mt-2 text-center text-xs text-black">
+            Ingin bergabung sebagai Member?{' '}
+            <Link to="/member/register" className="font-bold text-[#0a63c9] hover:underline">
               Daftar sekarang
             </Link>
           </p>

@@ -8,7 +8,6 @@ import App from '../../App'
 
 // Authentication
 import Login from '../../pages/auth/Login'
-import Register from '../../pages/auth/Register'
 import SelectRole from '../../pages/auth/SelectRole'
 
 // Manager & Employee
@@ -302,11 +301,7 @@ export default function AnimatedRoutes() {
 
         <Route
           path="/register"
-          element={
-            <PageTransition>
-              <Register />
-            </PageTransition>
-          }
+          element={<Navigate to="/member/register" replace />}
         />
 
         {/* MEMBER AUTHENTICATION */}
