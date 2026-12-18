@@ -153,7 +153,7 @@ export default function Login() {
                 <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[#f4f8ff] px-3 py-2">
                   <span className="text-[10px] font-medium text-slate-500">Password</span>
                   <span className="break-all font-mono font-semibold text-[#1c1463]">
-                    Manager#2026
+                    Manager
                   </span>
                 </div>
               </div>
