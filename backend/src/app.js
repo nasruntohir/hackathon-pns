@@ -14,7 +14,6 @@ const authRoutes = require("./routes/auth.routes");
 const employeeAuthRoutes = require("./routes/employee-auth.routes");
 
 const memberRoutes = require("./routes/member.routes");
-const chatbotRoutes = require("./routes/chatbot.routes");
 const shiftRoutes = require("./routes/shift.routes");
 const employeeRoutes = require("./routes/employee.routes");
 const attendanceRoutes = require("./routes/attendance.routes");
@@ -155,7 +154,6 @@ app.use("/api/auth", employeeAuthRoutes);
 // ==========================================
 
 app.use("/api/member", memberRoutes);
-app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/shifts", shiftRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/attendance", attendanceRoutes);

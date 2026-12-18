@@ -76,16 +76,6 @@ export async function changePassword(payload) {
   return data.data
 }
 
-export async function scanQr(token) {
-  const { data } = await api.post('/member/scan', { token })
-  return data.data
-}
-
-export async function claimPoints(payload) {
-  const { data } = await api.post('/member/points/claim', payload)
-  return data.data
-}
-
 export async function getPointHistory(params = {}) {
   const { data } = await api.get('/member/points/history', { params })
   return data.data

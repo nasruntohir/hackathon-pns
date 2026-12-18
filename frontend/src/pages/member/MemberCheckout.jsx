@@ -178,7 +178,7 @@ export default function MemberCheckout() {
     <div className="mx-auto max-w-[1250px] space-y-6 pb-10">
 
       {/* Header */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#1d1d47] px-6 py-8 text-white shadow-xl shadow-[#1d1d47]/10 md:px-9">
+      <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-6 py-8 text-white shadow-xl shadow-[#2f209a]/20 md:px-9">
         <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
 
         <div className="relative z-10">

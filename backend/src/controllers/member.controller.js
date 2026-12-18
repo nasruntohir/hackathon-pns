@@ -8,36 +8,13 @@ const {
   updatePasswordHash,
   getMemberPayload,
 } = require("../services/member.service");
-const { getOrCreateScanSession } = require("../services/scan.service");
-const { claimPoints, listPointHistory } = require("../services/points.service");
+const { listPointHistory } = require("../services/points.service");
 const voucherService = require("../services/voucher.service");
 
 async function me(req, res) {
   const member = await getMemberPayload(req.memberId);
   if (!member) throw new AppError("Member tidak ditemukan", 404);
   return ok(res, member);
-}
-
-async function scan(req, res) {
-  const token = String(req.body.token || "").trim();
-  if (!token) throw new AppError("Token QR wajib diisi", 400);
-
-  const session = await getOrCreateScanSession({
-    memberId: req.memberId,
-    token,
-  });
-
-  return ok(res, session);
-}
-
-async function claim(req, res) {
-  const result = await claimPoints({
-    memberId: req.memberId,
-    claimCode: req.body.claim_code,
-    source: "web",
-  });
-
-  return ok(res, result, "Berhasil klaim poin");
 }
 
 async function history(req, res) {
@@ -126,8 +103,6 @@ async function myVouchers(req, res) {
 
 module.exports = {
   me,
-  scan,
-  claim,
   history,
   updateProfile,
   changePassword,

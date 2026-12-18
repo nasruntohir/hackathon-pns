@@ -11,7 +11,6 @@ import {
   ClipboardList,
   LayoutDashboard,
   LogOut,
-  QrCode,
   Radar,
   ShoppingCart,
   SquarePen,
@@ -59,7 +58,6 @@ const memberMenu = [
   { label: 'Riwayat Pesanan', path: '/member/orders', icon: ClipboardList },
   { label: 'Lacak Pesanan', path: '/member/tracking', icon: Radar },
   { label: 'Benefit & Reward', path: '/member/benefits', icon: Gift },
-  { label: 'Scan QR', path: '/member/scan', icon: QrCode },
   { label: 'Profil Saya', path: '/member/profile', icon: UserRound },
 ]
 

@@ -136,11 +136,31 @@ export default function Login() {
           </span>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          noValidate
-          className="mx-auto my-8 w-full max-w-[26rem] lg:my-auto"
-        >
+        <div className="mx-auto my-8 w-full max-w-[26rem] lg:my-auto">
+          {roleKey === 'manager' && (
+            <div className="mb-4 rounded-2xl border border-[#4a86c3]/25 bg-white/85 p-3.5 shadow-sm backdrop-blur">
+              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#4a86c3]">
+                <Shield size={14} className="shrink-0" />
+                Akun Manager
+              </div>
+              <div className="mt-3 grid gap-2 text-xs">
+                <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[#f4f8ff] px-3 py-2">
+                  <span className="text-[10px] font-medium text-slate-500">Email</span>
+                  <span className="break-all font-mono font-semibold text-[#1c1463]">
+                    manager@birona.id
+                  </span>
+                </div>
+                <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-[#f4f8ff] px-3 py-2">
+                  <span className="text-[10px] font-medium text-slate-500">Password</span>
+                  <span className="break-all font-mono font-semibold text-[#1c1463]">
+                    Manager#2026
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate className="w-full">
           <div className="grad-brand fx-panel rounded-[32px] p-5 sm:p-6">
             <span className="fx-glass flex h-10 w-10 items-center justify-center rounded-lg text-white">
               <Lock size={18} />
@@ -201,7 +221,8 @@ export default function Login() {
           <div className="mt-5">
             <SecureNote>Login aman dengan email dan password</SecureNote>
           </div>
-        </form>
+          </form>
+        </div>
       </section>
     </main>
   )

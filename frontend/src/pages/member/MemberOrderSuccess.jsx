@@ -11,6 +11,7 @@ import {
   CreditCard,
   MapPin,
   Radar,
+  Sparkles,
 } from 'lucide-react'
 
 import { formatCurrency } from '../../utils/ordering'
@@ -42,6 +43,10 @@ function formatTime(value) {
   })} WIB`
 }
 
+function formatPoints(value) {
+  return new Intl.NumberFormat('id-ID').format(Number(value) || 0)
+}
+
 export default function MemberOrderSuccess() {
   const location = useLocation()
   const order = location.state?.order
@@ -65,7 +70,7 @@ export default function MemberOrderSuccess() {
         transition={{ duration: 0.4 }}
         className="overflow-hidden rounded-[26px] border border-slate-100 bg-white shadow-sm"
       >
-        <div className="relative overflow-hidden bg-[#1d1d47] px-6 py-12 text-center text-white">
+        <div className="relative overflow-hidden bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-6 py-12 text-center text-white">
           <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
 
           <motion.div
@@ -107,6 +112,23 @@ export default function MemberOrderSuccess() {
               </p>
             </div>
           </div>
+
+          {Number(order.points) > 0 && (
+            <div className="flex items-center gap-4 rounded-2xl border border-[#c7c2f4]/60 bg-[#c7c2f4]/10 p-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#c7c2f4]/30 text-[#40369d]">
+                <Sparkles size={21} />
+              </div>
+
+              <div>
+                <p className="text-[12px] font-bold text-[#25245f]">
+                  +{formatPoints(order.points)} Poin Membership
+                </p>
+                <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                  Poin otomatis masuk ke akunmu dari pembelian ini.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Order ID */}
           <div className="rounded-2xl border border-slate-100 p-5">

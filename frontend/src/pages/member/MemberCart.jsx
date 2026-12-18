@@ -104,7 +104,7 @@ export default function MemberCart() {
     <div className="mx-auto max-w-[1250px] space-y-6 pb-10">
 
       {/* Header */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#1d1d47] px-6 py-7 text-white shadow-xl shadow-[#1d1d47]/10 md:px-8 md:py-9">
+      <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-6 py-7 text-white shadow-xl shadow-[#2f209a]/20 md:px-8 md:py-9">
         <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
 
         <div className="relative z-10">
@@ -417,7 +417,7 @@ export default function MemberCart() {
 
           <Link
             to="/member/menu"
-            className="mx-auto mt-6 inline-flex items-center gap-2 rounded-xl bg-[#1d1d47] px-6 py-3 text-[11px] font-bold text-white transition hover:bg-[#342a91]"
+            className="mx-auto mt-6 inline-flex items-center gap-2 rounded-xl bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-6 py-3 text-[11px] font-bold text-white shadow-md shadow-[#4327c6]/20 transition hover:brightness-110"
           >
             <UtensilsCrossed size={15} />
             Jelajahi Menu

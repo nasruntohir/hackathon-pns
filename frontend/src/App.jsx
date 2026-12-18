@@ -242,7 +242,7 @@ const avatarTones = [
 const steps = [
   {
     title: 'Pilih peran anda',
-    text: 'Admin, manager, atau karyawan. Tampilan menyesuaikan dengan peran yang dipilih.',
+    text: 'Manager atau karyawan. Tampilan menyesuaikan dengan peran yang dipilih.',
   },
   {
     title: 'Masuk dengan akun',
@@ -255,7 +255,6 @@ const steps = [
 ]
 
 const roles = [
-  { name: 'Admin', desc: 'Atur karyawan, inventaris, dan seluruh pengaturan sistem.' },
   { name: 'Manager', desc: 'Pantau kehadiran tim dan stok, lalu tinjau laporan.' },
   { name: 'Karyawan', desc: 'Absen, baca SOP, dan lihat jadwal kerja sendiri.' },
 ]

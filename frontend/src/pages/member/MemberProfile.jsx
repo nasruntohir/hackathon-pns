@@ -103,7 +103,9 @@ function Toggle({ checked, onChange }) {
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-        checked ? 'bg-[#1d1d47]' : 'bg-slate-300'
+        checked
+          ? 'bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] shadow-sm shadow-[#4327c6]/20'
+          : 'bg-slate-300'
       }`}
     >
       <span
@@ -489,7 +491,7 @@ export default function MemberProfile() {
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="relative overflow-hidden rounded-2xl bg-[#1d1d47] p-6 text-white shadow-lg sm:p-8"
+        className="relative overflow-hidden rounded-2xl bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] p-6 text-white shadow-lg shadow-[#2f209a]/20 sm:p-8"
       >
         <div className="absolute -right-16 -top-20 h-64 w-64 rounded-full border border-white/10" />
         <div className="absolute -right-5 -top-10 h-48 w-48 rounded-full border border-white/10" />
@@ -583,7 +585,7 @@ export default function MemberProfile() {
       >
         <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] text-white shadow-sm shadow-[#4327c6]/20">
               <UserRound size={19} />
             </div>
 
@@ -663,7 +665,7 @@ export default function MemberProfile() {
               type="button"
               onClick={handleSaveProfile}
               disabled={isSaving}
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f] disabled:opacity-60"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-5 text-xs font-bold text-white shadow-md shadow-[#4327c6]/20 transition hover:brightness-110 disabled:opacity-60"
             >
               <Save size={14} />
               {isSaving ? 'Menyimpan...' : 'Simpan Perubahan'}
@@ -800,7 +802,7 @@ export default function MemberProfile() {
 
             <button
               type="submit"
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f]"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-5 text-xs font-bold text-white shadow-md shadow-[#4327c6]/20 transition hover:brightness-110"
             >
               <LockKeyhole size={14} />
               Ubah Password
@@ -881,7 +883,7 @@ export default function MemberProfile() {
           <button
             type="button"
             onClick={handleSaveNotifications}
-            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[#1d1d47] px-5 text-xs font-bold text-white transition hover:bg-[#1b416f]"
+            className="flex h-11 items-center justify-center gap-2 rounded-xl bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-5 text-xs font-bold text-white shadow-md shadow-[#4327c6]/20 transition hover:brightness-110"
           >
             <Save size={14} />
             Simpan Preferensi

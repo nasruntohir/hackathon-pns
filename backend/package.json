@@ -8,7 +8,6 @@
     "start": "node server.js",
     "smoke:attendance": "node scripts/smoke-attendance.js",
     "db:migrate": "node scripts/migrate.js",
-    "qr:table": "node scripts/create-table-qr.js",
     "seed:shift": "node scripts/seed-shift-firebase.js",
     "seed:menu": "node scripts/seed-menu-firebase.js",
     "seed:member": "node scripts/seed-member-firebase.js"
@@ -32,8 +31,7 @@
     "ipaddr.js": "^2.5.0",
     "jsonwebtoken": "^9.0.3",
     "mysql2": "^3.24.6",
-    "nodemailer": "^10.6.7",
-    "qrcode": "^1.5.4"
+    "nodemailer": "^10.6.7"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

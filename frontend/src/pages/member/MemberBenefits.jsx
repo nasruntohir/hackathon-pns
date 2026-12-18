@@ -529,7 +529,7 @@ export default function MemberBenefits() {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.35 }}
-        className="relative overflow-hidden rounded-2xl bg-[#1d1d47] p-6 text-white shadow-xl sm:p-8"
+        className="relative overflow-hidden rounded-2xl bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] p-6 text-white shadow-xl shadow-[#2f209a]/20 sm:p-8"
       >
         <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/10" />
         <div className="absolute -right-4 -top-12 h-52 w-52 rounded-full border border-white/10" />

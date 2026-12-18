@@ -17,7 +17,6 @@ import {
   Gift,
   History,
   Medal,
-  QrCode,
   Sparkles,
   TicketPercent,
   Wallet,
@@ -60,6 +59,9 @@ function toTransaction(order) {
   }
 }
 
+const sidebarBlueTile =
+  'bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] text-white shadow-sm shadow-[#4327c6]/20'
+
 const rewards = [
   {
     id: 1,
@@ -75,7 +77,7 @@ const rewards = [
     description: 'Nikmati potongan langsung.',
     points: 500,
     icon: Gift,
-    color: 'bg-blue-50 text-blue-700',
+    color: sidebarBlueTile,
   },
   {
     id: 3,
@@ -252,19 +254,9 @@ export default function MemberDashboard() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <CalendarDays size={15} />
-            {todayLabel}
-          </div>
-
-          <Link
-            to="/member/scan"
-            className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#1d1d47] px-4 text-xs font-bold text-white transition hover:bg-[#173d6c]"
-          >
-            <QrCode size={15} />
-            Scan QR Meja
-          </Link>
+        <div className="flex items-center gap-2 text-xs text-slate-400">
+          <CalendarDays size={15} />
+          {todayLabel}
         </div>
       </motion.section>
 
@@ -275,7 +267,7 @@ export default function MemberDashboard() {
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45 }}
-          className="relative min-h-[240px] overflow-hidden rounded-[24px] bg-[#1d1d47] p-6 text-white shadow-xl shadow-[#1d1d47]/10 sm:p-8"
+          className="relative min-h-[240px] overflow-hidden rounded-[24px] bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] p-6 text-white shadow-xl shadow-[#2f209a]/20 sm:p-8"
         >
           <div className="absolute -right-20 -top-28 h-72 w-72 rounded-full border border-white/[0.08]" />
           <div className="absolute -right-5 -top-14 h-52 w-52 rounded-full border border-[#c7c2f4]/15" />
@@ -376,8 +368,9 @@ export default function MemberDashboard() {
               </span>
             </div>
             <p className="mt-2 text-xs leading-5 text-slate-500">
-              Gunakan poin untuk menukarkan voucher dan berbagai reward
-              eksklusif BIRONA.
+              Poin bertambah otomatis dari pembelian menu Makanan, Minuman,
+              Snack, dan Dessert, lalu bisa ditukarkan dengan voucher dan
+              reward eksklusif BIRONA.
             </p>
           </div>
         </motion.div>
@@ -644,7 +637,7 @@ export default function MemberDashboard() {
       {/* Bottom Information */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="flex items-center gap-4 rounded-2xl border border-slate-200/80 bg-white p-5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${sidebarBlueTile}`}>
             <History size={21} />
           </div>
           <div className="flex-1">

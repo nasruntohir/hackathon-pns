@@ -3,116 +3,196 @@ const AppError = require("../utils/AppError");
 const { findRawById } = require("./member.service");
 const { getTierSnapshot } = require("./tier.service");
 
-const SESSIONS_PATH = "scanSessions";
-const CLAIM_INDEX = "claimCodes";
+const MEMBERS_PATH = "members";
 const TRANSACTIONS_PATH = "pointTransactions";
-const CLAIMS_PATH = "pointClaims";
+const ELIGIBLE_CATEGORIES = new Set([
+  "makanan",
+  "minuman",
+  "snack",
+  "dessert",
+]);
 
-const POINTS_PER_SCAN = Number(process.env.POINTS_PER_SCAN || 10);
-const CLAIM_COOLDOWN_MINUTES = Number(process.env.CLAIM_COOLDOWN_MINUTES || 0);
+function readPositiveNumber(name, fallback) {
+  const parsed = Number(process.env[name]);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 function nowIso() {
   return new Date().toISOString();
 }
 
-async function findCooldownSession(memberId, qrToken) {
-  if (CLAIM_COOLDOWN_MINUTES <= 0) return null;
+const POINTS_CHEAP = Math.round(
+  readPositiveNumber("POINTS_CHEAP", 10)
+);
+const POINTS_MIDDLE = Math.round(
+  readPositiveNumber("POINTS_MIDDLE", 15)
+);
+const POINTS_EXPENSIVE = Math.round(
+  readPositiveNumber("POINTS_EXPENSIVE", 20)
+);
+const CHEAP_MAX_PRICE = readPositiveNumber(
+  "POINTS_CHEAP_MAX_PRICE",
+  25000
+);
+const MIDDLE_MAX_PRICE = Math.max(
+  CHEAP_MAX_PRICE,
+  readPositiveNumber("POINTS_MIDDLE_MAX_PRICE", 30000)
+);
 
-  const snapshot = await db.ref(SESSIONS_PATH).once("value");
-  const sessions = snapshot.val() || {};
-  const cutoff = Date.now() - CLAIM_COOLDOWN_MINUTES * 60 * 1000;
-
-  for (const [id, session] of Object.entries(sessions)) {
-    if (String(session.member_id) !== String(memberId)) continue;
-    if (String(session.qr_token) !== String(qrToken)) continue;
-    if (!session.claimed_at) continue;
-    if (new Date(session.claimed_at).getTime() >= cutoff) return id;
-  }
-
-  return null;
+function normalizeCategory(value) {
+  return String(value || "").trim().toLowerCase();
 }
 
-async function claimPoints({ memberId, claimCode, source = "web" }) {
-  const normalizedCode = String(claimCode || "").trim().toUpperCase();
+function isPointEligibleCategory(category) {
+  return ELIGIBLE_CATEGORIES.has(normalizeCategory(category));
+}
 
-  if (!normalizedCode) {
-    throw new AppError("Kode klaim wajib diisi", 400, "VALIDATION_ERROR");
+function resolvePointTier(price) {
+  const safePrice = Math.max(0, Number(price) || 0);
+
+  if (safePrice <= CHEAP_MAX_PRICE) {
+    return { tier: "cheap", points: POINTS_CHEAP };
   }
 
-  const member = await findRawById(memberId);
-  if (!member) throw new AppError("Member tidak ditemukan", 404);
+  if (safePrice <= MIDDLE_MAX_PRICE) {
+    return { tier: "middle", points: POINTS_MIDDLE };
+  }
 
-  const codeSnapshot = await db
-    .ref(`${CLAIM_INDEX}/${normalizedCode}`)
+  return { tier: "expensive", points: POINTS_EXPENSIVE };
+}
+
+function calculateItemPoints({ price, category } = {}) {
+  if (!isPointEligibleCategory(category)) return 0;
+
+  return resolvePointTier(price).points;
+}
+
+function menuIdentity(item = {}) {
+  const menuId = String(item.menu_id || "").trim();
+  if (menuId) return `id:${menuId}`;
+
+  const menuName = String(item.menu_name || "").trim().toLowerCase();
+  return menuName ? `name:${menuName}` : null;
+}
+
+function calculateOrderPoints(items = []) {
+  const rows = Array.isArray(items) ? items : [];
+  const breakdown = [];
+  const seenMenus = new Set();
+  let points = 0;
+
+  for (const item of rows) {
+    const identity = menuIdentity(item);
+    if (identity) {
+      if (seenMenus.has(identity)) continue;
+      seenMenus.add(identity);
+    }
+
+    const itemPoints = calculateItemPoints(item);
+    if (itemPoints <= 0) continue;
+
+    const tier = resolvePointTier(item.price);
+    const quantity = Math.floor(Number(item.qty) || 0);
+
+    points += itemPoints;
+    breakdown.push({
+      menu_id: item.menu_id ? String(item.menu_id) : null,
+      menu_name: item.menu_name ? String(item.menu_name) : null,
+      category: normalizeCategory(item.category),
+      price: Math.max(0, Number(item.price) || 0),
+      qty: quantity,
+      price_tier: tier.tier,
+      points_per_item: tier.points,
+      points: itemPoints,
+    });
+  }
+
+  return { points, breakdown };
+}
+
+function getPointRules() {
+  return {
+    eligible_categories: [...ELIGIBLE_CATEGORIES],
+    tiers: [
+      {
+        tier: "cheap",
+        label: "Murah",
+        max_price: CHEAP_MAX_PRICE,
+        points: POINTS_CHEAP,
+      },
+      {
+        tier: "middle",
+        label: "Middle",
+        min_price: CHEAP_MAX_PRICE,
+        max_price: MIDDLE_MAX_PRICE,
+        points: POINTS_MIDDLE,
+      },
+      {
+        tier: "expensive",
+        label: "Mahal",
+        min_price: MIDDLE_MAX_PRICE,
+        points: POINTS_EXPENSIVE,
+      },
+    ],
+  };
+}
+
+function transactionIdFor(orderId, action) {
+  return `order-${orderId}-${action}`;
+}
+
+async function getExistingTransactionSnapshot(memberId, transactionId) {
+  const snapshot = await db
+    .ref(`${TRANSACTIONS_PATH}/${transactionId}`)
     .once("value");
 
-  const sessionId = codeSnapshot.val();
-  if (!sessionId) {
-    throw new AppError("Kode klaim tidak ditemukan", 404, "CLAIM_NOT_FOUND");
-  }
+  if (!snapshot.exists()) return null;
 
-  const sessionRef = db.ref(`${SESSIONS_PATH}/${sessionId}`);
-  const sessionSnapshot = await sessionRef.once("value");
-  const session = sessionSnapshot.val();
+  const member = (await findRawById(memberId)) || {};
+  const tier = await getTierSnapshot(member.lifetime_points);
 
-  if (!session) {
-    throw new AppError("Kode klaim tidak ditemukan", 404, "CLAIM_NOT_FOUND");
-  }
+  return {
+    transaction: snapshot.val(),
+    member,
+    tier,
+  };
+}
 
-  if (String(session.member_id) !== String(memberId)) {
-    throw new AppError("Kode klaim bukan milik member ini", 403);
-  }
+async function awardOrderPoints({
+  memberId,
+  orderId,
+  items,
+  createdAt = nowIso(),
+}) {
+  const { points, breakdown } = calculateOrderPoints(items);
+  if (points <= 0) return { points: 0 };
 
-  if (session.claimed_at) {
-    throw new AppError(
-      "Poin untuk sesi scan ini sudah diklaim",
-      409,
-      "ALREADY_CLAIMED"
-    );
-  }
-
-  if (new Date(session.expires_at).getTime() <= Date.now()) {
-    throw new AppError("Kode klaim sudah kedaluwarsa", 410, "CLAIM_EXPIRED");
-  }
-
-  const cooldownSession = await findCooldownSession(
+  const transactionId = transactionIdFor(orderId, "earn");
+  const existing = await getExistingTransactionSnapshot(
     memberId,
-    session.qr_token
+    transactionId
   );
 
-  if (cooldownSession) {
-    throw new AppError(
-      `Tunggu ${CLAIM_COOLDOWN_MINUTES} menit sebelum klaim lagi di meja ini`,
-      429,
-      "CLAIM_COOLDOWN"
-    );
+  if (existing) {
+    return {
+      points: Number(existing.transaction.points) || points,
+      points_balance: Number(existing.member.points_balance) || 0,
+      lifetime_points: Number(existing.member.lifetime_points) || 0,
+      ...existing.tier,
+      transaction_id: transactionId,
+      already_awarded: true,
+    };
   }
 
-  const claimedAt = nowIso();
-
-  const claimTx = await sessionRef
-    .child("claimed_at")
-    .transaction((current) => (current ? undefined : claimedAt));
-
-  if (!claimTx.committed) {
-    throw new AppError(
-      "Poin untuk sesi scan ini sudah diklaim",
-      409,
-      "ALREADY_CLAIMED"
-    );
-  }
-
-  const memberRef = db.ref(`members/${memberId}`);
-
+  const memberRef = db.ref(`${MEMBERS_PATH}/${memberId}`);
   const pointsTx = await memberRef.transaction((current) => {
     if (!current) return null;
 
-    const balance = Number(current.points_balance) || 0;
-    const lifetime = Number(current.lifetime_points) || 0;
-
-    current.points_balance = balance + POINTS_PER_SCAN;
-    current.lifetime_points = lifetime + POINTS_PER_SCAN;
-    current.updated_at = nowIso();
+    current.points_balance =
+      (Number(current.points_balance) || 0) + points;
+    current.lifetime_points =
+      (Number(current.lifetime_points) || 0) + points;
+    current.updated_at = createdAt;
 
     return current;
   });
@@ -120,49 +200,151 @@ async function claimPoints({ memberId, claimCode, source = "web" }) {
   const updatedMember = pointsTx.snapshot.val();
 
   if (!pointsTx.committed || !updatedMember) {
-    await sessionRef.child("claimed_at").remove();
     throw new AppError("Member tidak ditemukan", 404);
   }
-  const snapshot = await getTierSnapshot(updatedMember.lifetime_points);
 
-  if (snapshot.tier !== updatedMember.tier) {
-    await memberRef.update({ tier: snapshot.tier });
-  }
-
-  const transactionRef = db.ref(TRANSACTIONS_PATH).push();
-  const claimRef = db.ref(CLAIMS_PATH).push();
-  const description = `Scan QR meja ${
-    session.table_number || "-"
-  } (${session.branch || "BIRONA"})`;
-
-  const historyPayload = {
-    member_id: String(memberId),
-    type: "earn",
-    points: POINTS_PER_SCAN,
-    balance_after: Number(updatedMember.points_balance) || 0,
-    source,
-    reference_type: "scan_session",
-    reference_id: sessionId,
-    description,
-    created_at: claimedAt,
+  const tier = await getTierSnapshot(updatedMember.lifetime_points);
+  const updates = {
+    [`${TRANSACTIONS_PATH}/${transactionId}`]: {
+      member_id: String(memberId),
+      type: "earn",
+      points,
+      balance_after: Number(updatedMember.points_balance) || 0,
+      source: "order",
+      reference_type: "order",
+      reference_id: String(orderId),
+      description: `Poin pembelian pesanan ${orderId}`,
+      items: breakdown,
+      created_at: createdAt,
+    },
   };
 
-  await db.ref().update({
-    [`${TRANSACTIONS_PATH}/${transactionRef.key}`]: historyPayload,
-    [`${CLAIMS_PATH}/${claimRef.key}`]: {
-      member_id: String(memberId),
-      scan_session_id: String(sessionId),
-      points: POINTS_PER_SCAN,
-      source,
-      created_at: claimedAt,
-    },
-  });
+  if (tier.tier !== updatedMember.tier) {
+    updates[`${MEMBERS_PATH}/${memberId}/tier`] = tier.tier;
+  }
+
+  try {
+    await db.ref().update(updates);
+  } catch (error) {
+    await memberRef
+      .transaction((current) => {
+        if (!current) return null;
+
+        current.points_balance =
+          (Number(current.points_balance) || 0) - points;
+        current.lifetime_points = Math.max(
+          0,
+          (Number(current.lifetime_points) || 0) - points
+        );
+        return current;
+      })
+      .catch(() => {});
+
+    throw error;
+  }
 
   return {
-    points_claimed: POINTS_PER_SCAN,
+    points,
     points_balance: Number(updatedMember.points_balance) || 0,
     lifetime_points: Number(updatedMember.lifetime_points) || 0,
-    ...snapshot,
+    ...tier,
+    transaction_id: transactionId,
+  };
+}
+
+async function reverseOrderPoints({
+  memberId,
+  orderId,
+  points,
+  reason = "Pesanan dibatalkan",
+}) {
+  const amount = Math.floor(Number(points) || 0);
+  if (amount <= 0) return { reversed_points: 0 };
+
+  const transactionId = transactionIdFor(orderId, "reverse");
+  const existing = await getExistingTransactionSnapshot(
+    memberId,
+    transactionId
+  );
+
+  if (existing) {
+    return {
+      reversed_points: amount,
+      points_balance: Number(existing.member.points_balance) || 0,
+      lifetime_points: Number(existing.member.lifetime_points) || 0,
+      ...existing.tier,
+      reversed_at: existing.transaction.created_at || nowIso(),
+      transaction_id: transactionId,
+      already_reversed: true,
+    };
+  }
+
+  const reversedAt = nowIso();
+  const memberRef = db.ref(`${MEMBERS_PATH}/${memberId}`);
+  const pointsTx = await memberRef.transaction((current) => {
+    if (!current) return null;
+
+    current.points_balance =
+      (Number(current.points_balance) || 0) - amount;
+    current.lifetime_points = Math.max(
+      0,
+      (Number(current.lifetime_points) || 0) - amount
+    );
+    current.updated_at = reversedAt;
+
+    return current;
+  });
+
+  const updatedMember = pointsTx.snapshot.val();
+
+  if (!pointsTx.committed || !updatedMember) {
+    throw new AppError("Member tidak ditemukan", 404);
+  }
+
+  const tier = await getTierSnapshot(updatedMember.lifetime_points);
+  const updates = {
+    [`${TRANSACTIONS_PATH}/${transactionId}`]: {
+      member_id: String(memberId),
+      type: "reversal",
+      points: -amount,
+      balance_after: Number(updatedMember.points_balance) || 0,
+      source: "order_cancel",
+      reference_type: "order",
+      reference_id: String(orderId),
+      description: `${reason} (${orderId})`,
+      created_at: reversedAt,
+    },
+  };
+
+  if (tier.tier !== updatedMember.tier) {
+    updates[`${MEMBERS_PATH}/${memberId}/tier`] = tier.tier;
+  }
+
+  try {
+    await db.ref().update(updates);
+  } catch (error) {
+    await memberRef
+      .transaction((current) => {
+        if (!current) return null;
+
+        current.points_balance =
+          (Number(current.points_balance) || 0) + amount;
+        current.lifetime_points =
+          (Number(current.lifetime_points) || 0) + amount;
+        return current;
+      })
+      .catch(() => {});
+
+    throw error;
+  }
+
+  return {
+    reversed_points: amount,
+    points_balance: Number(updatedMember.points_balance) || 0,
+    lifetime_points: Number(updatedMember.lifetime_points) || 0,
+    ...tier,
+    reversed_at: reversedAt,
+    transaction_id: transactionId,
   };
 }
 
@@ -195,4 +377,11 @@ async function listPointHistory(memberId, { limit = 20, offset = 0 } = {}) {
     }));
 }
 
-module.exports = { claimPoints, listPointHistory };
+module.exports = {
+  calculateItemPoints,
+  calculateOrderPoints,
+  getPointRules,
+  awardOrderPoints,
+  reverseOrderPoints,
+  listPointHistory,
+};

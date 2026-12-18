@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { motion } from 'motion/react'
+import { motion, useReducedMotion } from 'motion/react'
 import {
   ArrowLeft,
   ArrowRight,
+  CircleCheck,
   Crown,
   Eye,
   EyeOff,
@@ -14,13 +15,52 @@ import {
 } from 'lucide-react'
 import { getErrorMessage } from '../service/api'
 import { loginMember, saveSession } from '../service/memberService'
+import { LogoMark } from '../auth/AuthParts'
 
 const CURRENT_YEAR = new Date().getFullYear()
+
+const memberPerks = [
+  'Poin otomatis dari setiap pembelian menu',
+  'Reward dan benefit eksklusif Member',
+  'Riwayat pesanan dan tracking dalam satu tempat',
+]
+
+const staggerContainer = {
+  hidden: {},
+  show: {
+    transition: { staggerChildren: 0.09, delayChildren: 0.05 },
+  },
+}
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 18 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
+  },
+}
+
+function MemberWave() {
+  return (
+    <svg
+      viewBox="0 0 600 170"
+      preserveAspectRatio="xMinYMax slice"
+      aria-hidden="true"
+      className="pointer-events-none absolute bottom-0 left-0 h-40 w-full"
+    >
+      <path d="M0 95C110 60 230 100 340 170H0z" fill="#4a86c3" opacity="0.55" />
+      <path d="M0 125C90 105 190 130 270 170H0z" fill="#8fb5f1" opacity="0.5" />
+      <path d="M0 148C60 140 120 150 170 170H0z" fill="#2f68ad" opacity="0.7" />
+    </svg>
+  )
+}
 
 export default function MemberLogin() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
+  const reduceMotion = useReducedMotion()
 
   const [showPassword, setShowPassword] = useState(false)
   const [formData, setFormData] = useState({
@@ -87,287 +127,434 @@ export default function MemberLogin() {
   }
 
   return (
-    <div className="relative flex min-h-screen overflow-hidden bg-[#f6f7f9]">
-      <div className="relative hidden w-[48%] flex-col justify-between overflow-hidden bg-[#1d1d47] p-12 text-white lg:flex xl:p-16">
-        <div className="absolute -right-40 -top-40 h-[500px] w-[500px] rounded-full border border-white/[0.07]" />
-        <div className="absolute -right-24 -top-24 h-[350px] w-[350px] rounded-full border border-white/[0.07]" />
-        <div className="absolute -bottom-40 -left-20 h-[450px] w-[450px] rounded-full border border-[#c7c2f4]/10" />
-
-        <div className="relative z-10">
-          <Link to="/" className="inline-flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
-              <Crown size={23} />
-            </div>
-
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-[0.18em]">
-                BIRONA
-              </h1>
-              <p className="text-[9px] font-semibold tracking-[0.25em] text-[#c7c2f4]">
-                MEMBER EXPERIENCE
-              </p>
-            </div>
-          </Link>
+    <main className="font-body relative min-h-[100dvh] overflow-hidden bg-[#f6f7f9] lg:grid lg:grid-cols-2">
+      <aside className="grad-brand relative hidden flex-col overflow-hidden p-10 text-white lg:flex xl:p-12">
+        <div
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          aria-hidden="true"
+        >
+          <motion.div
+            className="absolute -right-40 -top-40 h-[520px] w-[520px] rounded-full border border-white/[0.07]"
+            animate={
+              reduceMotion ? undefined : { rotate: [0, 18, 0], scale: [1, 1.03, 1] }
+            }
+            transition={{ duration: 16, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.div
+            className="absolute -right-24 -top-24 h-[360px] w-[360px] rounded-full border border-white/[0.09]"
+            animate={
+              reduceMotion ? undefined : { rotate: [0, -14, 0], scale: [1, 1.05, 1] }
+            }
+            transition={{ duration: 13, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.div
+            className="absolute -left-24 top-1/3 h-72 w-72 rounded-full bg-[#8fb5f1]/20 blur-3xl"
+            animate={
+              reduceMotion
+                ? undefined
+                : { x: [0, 18, 0], y: [0, -14, 0], opacity: [0.65, 0.9, 0.65] }
+            }
+            transition={{ duration: 10, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.div
+            className="absolute bottom-28 right-8 h-56 w-56 rounded-full bg-[#c7c2f4]/20 blur-3xl"
+            animate={
+              reduceMotion
+                ? undefined
+                : { x: [0, -16, 0], y: [0, 12, 0], opacity: [0.55, 0.85, 0.55] }
+            }
+            transition={{ duration: 12, repeat: Infinity, ease: 'easeInOut' }}
+          />
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 25 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7 }}
-          className="relative z-10 max-w-lg"
-        >
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#c7c2f4]/30 bg-[#c7c2f4]/10 px-4 py-2 text-xs font-semibold text-[#c7c2f4]">
-            <Sparkles size={14} />
-            Exclusive Member Experience
-          </div>
+        <Link to="/" className="relative z-10 flex items-center gap-2">
+          <LogoMark className="h-9 w-10 text-white" />
+          <span className="text-lg font-bold tracking-tight">BIRONA</span>
+        </Link>
 
-          <h2 className="text-4xl font-bold leading-[1.2] tracking-tight xl:text-5xl">
+        <motion.div
+          variants={staggerContainer}
+          initial={reduceMotion ? false : 'hidden'}
+          animate="show"
+          className="relative z-10 my-auto max-w-lg py-10"
+        >
+          <motion.span
+            variants={fadeUp}
+            className="fx-glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-white"
+          >
+            <Sparkles size={14} className="text-amber-400" />
+            Exclusive Member Experience
+          </motion.span>
+
+          <motion.h2
+            variants={fadeUp}
+            className="mt-7 text-4xl font-bold leading-[1.15] tracking-tight xl:text-5xl"
+          >
             Lebih dari sekadar pelanggan.
-            <span className="mt-2 block text-[#c7c2f4]">
+            <span className="mt-1 block text-[#8fb5f1]">
               Jadilah bagian dari BIRONA.
             </span>
-          </h2>
+          </motion.h2>
 
-          <p className="mt-6 max-w-md text-sm leading-7 text-white/60">
+          <motion.p
+            variants={fadeUp}
+            className="mt-6 max-w-md text-sm leading-7 text-white/85"
+          >
             Nikmati pengalaman yang lebih personal, kumpulkan poin dari setiap
             transaksi, dan dapatkan berbagai keuntungan eksklusif sebagai
             member BIRONA.
-          </p>
+          </motion.p>
 
-          <div className="mt-12 max-w-sm rounded-2xl border border-white/10 bg-white/[0.06] p-5 backdrop-blur-sm">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/40">
-                  Membership privilege
-                </p>
-                <p className="mt-2 text-lg font-bold">Your rewards await.</p>
-              </div>
+          <motion.ul variants={fadeUp} className="mt-7 space-y-3.5">
+            {memberPerks.map((perk) => (
+              <li
+                key={perk}
+                className="flex items-center gap-3 text-xs font-medium text-white/95 sm:text-sm"
+              >
+                <span className="fx-glass flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8fb5f1]">
+                  <CircleCheck size={16} />
+                </span>
+                {perk}
+              </li>
+            ))}
+          </motion.ul>
 
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">
-                <Crown size={25} />
-              </div>
+          <motion.div
+            variants={fadeUp}
+            className="fx-glass mt-8 flex max-w-sm items-center justify-between gap-4 rounded-2xl p-4"
+          >
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/50">
+                Membership privilege
+              </p>
+              <p className="mt-1 text-base font-bold">Your rewards await.</p>
+              <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-white/70">
+                <ShieldCheck
+                  size={14}
+                  className="mt-0.5 shrink-0 text-[#8fb5f1]"
+                />
+                Personalized rewards and exclusive benefits
+              </p>
             </div>
 
-            <div className="mt-5 flex items-center gap-2 text-xs text-white/55">
-              <ShieldCheck size={15} className="text-[#c7c2f4]" />
-              Personalized rewards and exclusive benefits
-            </div>
-          </div>
+            <motion.div
+              animate={
+                reduceMotion ? undefined : { rotate: [0, 5, -5, 0], y: [0, -3, 0] }
+              }
+              transition={{ duration: 5, repeat: Infinity, ease: 'easeInOut' }}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1c1463] shadow-lg shadow-black/20"
+            >
+              <Crown size={24} />
+            </motion.div>
+          </motion.div>
         </motion.div>
 
-        <p className="relative z-10 text-[11px] text-white/35">
-          © {CURRENT_YEAR} BIRONA. All rights reserved.
-        </p>
-      </div>
+        <MemberWave />
 
-      <div className="relative flex min-h-screen flex-1 items-center justify-center px-5 py-10 sm:px-10 lg:px-14">
-        <div className="absolute left-0 top-0 h-72 w-72 rounded-full bg-[#c7c2f4]/[0.08] blur-3xl" />
+        <div className="relative z-10 flex items-center justify-between text-[11px] text-white/80">
+          <span>© {CURRENT_YEAR} BIRONA. All rights reserved.</span>
+          <span>Member Workspace</span>
+        </div>
+      </aside>
 
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55 }}
-          className="relative z-10 w-full max-w-[440px]"
+      <section className="relative flex min-h-[100dvh] flex-col px-4 py-5 sm:px-8 lg:px-12 lg:py-8">
+        <div
+          className="pointer-events-none absolute inset-0 overflow-hidden"
+          aria-hidden="true"
         >
+          <motion.div
+            className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/35 blur-3xl"
+            animate={
+              reduceMotion
+                ? undefined
+                : { x: [0, -12, 0], y: [0, 10, 0], scale: [1, 1.08, 1] }
+            }
+            transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <motion.div
+            className="absolute -bottom-24 -left-20 h-72 w-72 rounded-full bg-[#8fb5f1]/30 blur-3xl"
+            animate={
+              reduceMotion
+                ? undefined
+                : { x: [0, 14, 0], y: [0, -10, 0], scale: [1, 1.05, 1] }
+            }
+            transition={{ duration: 13, repeat: Infinity, ease: 'easeInOut' }}
+          />
+          <div className="absolute right-1/4 top-1/4 h-32 w-32 rounded-full border border-[#40369d]/10" />
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between gap-3">
           <Link
             to="/"
-            className="mb-10 inline-flex items-center gap-2 text-xs font-semibold text-slate-400 transition hover:text-[#1d1d47]"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-[#1d1d47] sm:text-[13px]"
           >
             <ArrowLeft size={15} />
-            Kembali ke halaman utama
+            <span className="sm:hidden">Kembali</span>
+            <span className="hidden sm:inline">Kembali ke halaman utama</span>
           </Link>
 
-          <div className="mb-8 lg:hidden">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1d1d47] text-[#c7c2f4]">
-                <Crown size={21} />
-              </div>
+          <span className="flex items-center gap-2 text-[#1c1463] lg:hidden">
+            <LogoMark className="h-7 w-8" />
+            <span className="text-base font-bold">BIRONA</span>
+          </span>
+        </div>
 
-              <div>
-                <h1 className="text-xl font-extrabold tracking-[0.15em] text-[#1d1d47]">
-                  BIRONA
-                </h1>
-                <p className="text-[9px] font-semibold tracking-[0.2em] text-[#40369d]">
-                  MEMBER EXPERIENCE
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-8">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#1d1d47]/[0.07] text-[#1d1d47]">
-              <LockKeyhole size={23} />
-            </div>
-
-            <p className="mb-2 text-xs font-bold uppercase tracking-[0.18em] text-[#40369d]">
-              Welcome Back
-            </p>
-
-            <h2 className="text-3xl font-bold tracking-tight text-[#1d1d47]">
-              Masuk ke akun Anda
-            </h2>
-
-            <p className="mt-3 text-sm leading-6 text-slate-500">
-              Masuk untuk melihat poin, benefit, dan riwayat transaksi
-              membership Anda.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} noValidate className="space-y-5">
-            <div>
-              <label
-                htmlFor="email"
-                className="mb-2 block text-xs font-bold text-slate-700"
-              >
-                Alamat Email
-              </label>
-
-              <div className="relative">
-                <Mail
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  id="email"
-                  type="email"
-                  name="email"
-                  value={formData.email}
-                  onChange={handleChange}
-                  placeholder="nama@email.com"
-                  autoComplete="email"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#40369d] focus:ring-4 focus:ring-[#c7c2f4]/10"
-                />
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-2 flex items-center justify-between">
-                <label
-                  htmlFor="password"
-                  className="text-xs font-bold text-slate-700"
-                >
-                  Password
-                </label>
-
-                <button
-                  type="button"
-                  className="text-[11px] font-semibold text-[#40369d] hover:text-[#1d1d47]"
-                  onClick={() =>
-                    setError(
-                      'Fitur lupa password akan tersedia setelah Firebase terhubung.'
-                    )
-                  }
-                >
-                  Lupa password?
-                </button>
-              </div>
-
-              <div className="relative">
-                <LockKeyhole
-                  size={18}
-                  className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="Masukkan password"
-                  autoComplete="current-password"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-white pl-11 pr-12 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-[#40369d] focus:ring-4 focus:ring-[#c7c2f4]/10"
-                />
-
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={
-                    showPassword
-                      ? 'Sembunyikan password'
-                      : 'Tampilkan password'
-                  }
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#1d1d47]"
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 transition hover:border-[#c7c2f4]">
-              <input
-                type="checkbox"
-                checked={captchaChecked}
-                onChange={(event) => setCaptchaChecked(event.target.checked)}
-                className="h-5 w-5 accent-[#1d1d47]"
-              />
-
-              <span className="flex-1 text-xs font-medium text-slate-600">
-                Saya bukan robot
-              </span>
-
-              <div className="text-right">
-                <ShieldCheck size={23} className="ml-auto text-[#1d1d47]" />
-                <p className="mt-1 text-[9px] font-bold text-slate-400">
-                  BIRONA VERIFY
-                </p>
-              </div>
-            </label>
-
-            {notice && (
-              <div
-                role="status"
-                className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-700"
-              >
-                {notice}
-              </div>
-            )}
-
-            {error && (
-              <div
-                role="alert"
-                className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs leading-5 text-red-600"
-              >
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="group flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#1d1d47] text-sm font-bold text-white shadow-lg shadow-[#1d1d47]/15 transition hover:bg-[#173d6c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isSubmitting ? 'Memproses...' : 'Masuk'}
-              <ArrowRight
-                size={17}
-                className="transition-transform group-hover:translate-x-1"
-              />
-            </button>
-          </form>
-
-          <div className="my-7 flex items-center gap-4">
-            <div className="h-px flex-1 bg-slate-200" />
-            <span className="text-[10px] font-medium text-slate-400">
-              BELUM MENJADI MEMBER?
-            </span>
-            <div className="h-px flex-1 bg-slate-200" />
-          </div>
-
-          <Link
-            to="/member/register"
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#1d1d47]/20 bg-white text-sm font-bold text-[#1d1d47] transition hover:border-[#c7c2f4] hover:bg-[#c7c2f4]/[0.06]"
+        <div className="relative z-10 mx-auto my-6 w-full max-w-[27rem] sm:my-8 lg:my-auto">
+          <motion.div
+            initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              reduceMotion
+                ? { duration: 0 }
+                : { duration: 0.6, ease: [0.22, 1, 0.36, 1] }
+            }
           >
-            Daftar Member Baru
-            <ArrowRight size={16} />
-          </Link>
+            <div className="relative">
+              <div
+                className="absolute -inset-1.5 rounded-[36px] bg-gradient-to-br from-[#8fb5f1]/40 via-[#c7c2f4]/30 to-[#40369d]/30 opacity-70 blur-2xl"
+                aria-hidden="true"
+              />
 
-          <p className="mt-8 text-center text-[10px] leading-5 text-slate-400">
-            Dengan masuk, Anda menyetujui ketentuan layanan dan kebijakan
-            privasi BIRONA.
-          </p>
-        </motion.div>
-      </div>
-    </div>
+              <form onSubmit={handleSubmit} noValidate>
+              <div className="grad-brand fx-panel relative overflow-hidden rounded-[32px] p-5 sm:p-6">
+                <motion.span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/10 to-transparent"
+                  animate={
+                    reduceMotion ? undefined : { x: ['-150%', '420%'] }
+                  }
+                  transition={{
+                    duration: 7,
+                    repeat: Infinity,
+                    repeatDelay: 2.5,
+                    ease: 'easeInOut',
+                  }}
+                />
+
+                <div className="relative z-10">
+                  <motion.span
+                    animate={
+                      reduceMotion
+                        ? undefined
+                        : {
+                            boxShadow: [
+                              '0 0 0 rgba(143,181,241,0)',
+                              '0 0 24px rgba(143,181,241,0.35)',
+                              '0 0 0 rgba(143,181,241,0)',
+                            ],
+                          }
+                    }
+                    transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}
+                    className="fx-glass flex h-11 w-11 items-center justify-center rounded-xl text-white"
+                  >
+                    <LockKeyhole size={20} />
+                  </motion.span>
+
+                  <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-[#8fb5f1]">
+                    Welcome Back
+                  </p>
+
+                  <h2 className="mt-2 text-2xl font-bold leading-tight tracking-tight text-white sm:text-3xl">
+                    Masuk ke akun Anda
+                  </h2>
+
+                  <p className="mt-2 text-xs leading-5 text-white/80">
+                    Masuk untuk melihat poin, benefit, dan riwayat transaksi
+                    membership Anda.
+                  </p>
+
+                  <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-gradient-to-r from-[#1c1463]/70 to-white/10 px-4 py-3 shadow-inner">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Sparkles
+                        size={16}
+                        className="shrink-0 text-amber-400"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-[10px] text-white/60">
+                          Login sebagai
+                        </p>
+                        <p className="truncate text-sm font-bold text-white">
+                          Member BIRONA
+                        </p>
+                      </div>
+                    </div>
+                    <span className="fx-glass shrink-0 rounded-md px-2.5 py-0.5 text-[10px] font-medium text-white">
+                      Member
+                    </span>
+                  </div>
+
+                  <div className="mt-5 space-y-4">
+                    <div>
+                      <label
+                        htmlFor="email"
+                        className="mb-1.5 block pl-3 text-xs font-medium text-white"
+                      >
+                        Alamat Email
+                      </label>
+
+                      <div className="relative">
+                        <Mail
+                          size={17}
+                          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/85"
+                        />
+
+                        <input
+                          id="email"
+                          type="email"
+                          name="email"
+                          value={formData.email}
+                          onChange={handleChange}
+                          placeholder="nama@email.com"
+                          autoComplete="email"
+                          className="fx-input h-12 w-full rounded-xl pl-11 pr-4 text-sm text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2 px-3">
+                        <label
+                          htmlFor="password"
+                          className="text-xs font-medium text-white"
+                        >
+                          Password
+                        </label>
+
+                        <button
+                          type="button"
+                          className="text-[11px] font-semibold text-[#8fb5f1] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8fb5f1]"
+                          onClick={() =>
+                            setError(
+                              'Fitur lupa password akan tersedia setelah Firebase terhubung.'
+                            )
+                          }
+                        >
+                          Lupa password?
+                        </button>
+                      </div>
+
+                      <div className="relative">
+                        <LockKeyhole
+                          size={17}
+                          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/85"
+                        />
+
+                        <input
+                          id="password"
+                          type={showPassword ? 'text' : 'password'}
+                          name="password"
+                          value={formData.password}
+                          onChange={handleChange}
+                          placeholder="Masukkan password"
+                          autoComplete="current-password"
+                          className="fx-input h-12 w-full rounded-xl pl-11 pr-12 text-sm text-white"
+                        />
+
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={
+                            showPassword
+                              ? 'Sembunyikan password'
+                              : 'Tampilkan password'
+                          }
+                          aria-pressed={showPassword}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-2 text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8fb5f1]"
+                        >
+                          {showPassword ? (
+                            <EyeOff size={18} />
+                          ) : (
+                            <Eye size={18} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="fx-glass flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3.5 text-sm text-white transition hover:bg-white/15">
+                      <input
+                        type="checkbox"
+                        checked={captchaChecked}
+                        onChange={(event) =>
+                          setCaptchaChecked(event.target.checked)
+                        }
+                        className="h-5 w-5 shrink-0 cursor-pointer accent-[#8fb5f1]"
+                      />
+
+                      <span className="flex-1 text-xs font-medium sm:text-sm">
+                        Saya bukan robot
+                      </span>
+
+                      <ShieldCheck
+                        size={20}
+                        className="shrink-0 text-white/90"
+                      />
+                    </label>
+
+                    {notice && (
+                      <div
+                        role="status"
+                        className="rounded-xl border border-emerald-300/30 bg-emerald-400/15 px-4 py-3 text-xs leading-5 text-emerald-50"
+                      >
+                        {notice}
+                      </div>
+                    )}
+
+                    {error && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-red-300/40 bg-red-500/25 px-4 py-3 text-xs leading-5 text-red-50"
+                      >
+                        {error}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="grad-stat fx-chip group flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold text-white transition duration-300 hover:brightness-125 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8fb5f1]"
+                >
+                  {isSubmitting ? 'Memproses...' : 'Masuk'}
+                  <ArrowRight
+                    size={17}
+                    className="transition-transform duration-300 group-hover:translate-x-1"
+                  />
+                </button>
+              </div>
+              </form>
+            </div>
+
+            <div className="my-5 flex items-center gap-3">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="text-[10px] font-semibold tracking-[0.1em] text-slate-400">
+                BELUM MENJADI MEMBER?
+              </span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+
+            <Link
+              to="/member/register"
+              className="fx-hover flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#1c1463]/15 bg-white text-sm font-bold text-[#1c1463] shadow-sm transition hover:border-[#8fb5f1] hover:bg-[#f4f8ff]"
+            >
+              Daftar Member Baru
+              <ArrowRight size={16} />
+            </Link>
+
+            <p className="mt-5 flex items-center justify-center gap-2 text-center text-[11px] text-slate-500">
+              <ShieldCheck size={15} className="shrink-0 text-amber-500" />
+              Login aman dengan email dan password
+            </p>
+
+            <p className="mt-5 text-center text-[10px] leading-5 text-slate-400">
+              Dengan masuk, Anda menyetujui ketentuan layanan dan kebijakan
+              privasi BIRONA.
+            </p>
+          </motion.div>
+        </div>
+      </section>
+    </main>
   )
 }

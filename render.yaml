@@ -54,5 +54,13 @@ services:
         value: "false"
       - key: CORS_ORIGIN
         sync: false
-      - key: WEB_URL
-        sync: false
+      - key: POINTS_CHEAP
+        value: "10"
+      - key: POINTS_MIDDLE
+        value: "15"
+      - key: POINTS_EXPENSIVE
+        value: "20"
+      - key: POINTS_CHEAP_MAX_PRICE
+        value: "25000"
+      - key: POINTS_MIDDLE_MAX_PRICE
+        value: "30000"

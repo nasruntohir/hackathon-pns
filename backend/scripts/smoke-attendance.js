@@ -51,11 +51,23 @@ async function main() {
 
   let tempEmployeeId = null;
   let tempMember = null;
+  let tempOrderId = null;
+  const tempMenuIds = [];
   let pendingChallengeId = null;
 
   try {
     const health = await call("/api/health");
     check("health endpoint", health.status === 200);
+
+    const removedChatbot = await call("/api/chatbot/claims", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    check(
+      "QR chatbot claim endpoint removed",
+      removedChatbot.status === 404
+    );
 
     const managerLogin = await call("/api/auth/manager/login", {
       method: "POST",
@@ -383,17 +395,241 @@ async function main() {
       memberLogin.body?.message || `status ${memberLogin.status}`
     );
 
+    const memberHeaders = {
+      Accept: "application/json",
+      Authorization: `Bearer ${memberLoginData?.token || memberToken}`,
+    };
+
     const memberMe = await call("/api/member/me", {
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${memberLoginData?.token || memberToken}`,
-      },
+      headers: memberHeaders,
     });
     check(
       "member token can access member profile",
       memberMe.status === 200 && memberMe.body?.data?.email === smokeMemberEmail
     );
+
+    const removedScan = await call("/api/member/scan", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...memberHeaders,
+      },
+      body: JSON.stringify({ token: "smoke-token" }),
+    });
+    check("QR scan endpoint removed", removedScan.status === 404);
+
+    const removedClaim = await call("/api/member/points/claim", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...memberHeaders,
+      },
+      body: JSON.stringify({ claim_code: "SMOKE" }),
+    });
+    check("QR point claim endpoint removed", removedClaim.status === 404);
+
+    const historyBeforeOrder = await call(
+      "/api/member/points/history?limit=10",
+      { headers: memberHeaders }
+    );
+    check(
+      "member point history endpoint available",
+      historyBeforeOrder.status === 200 &&
+        Array.isArray(historyBeforeOrder.body?.data)
+    );
+
+    const pointMenus = [
+      {
+        id: `smoke-makanan-${stamp}`,
+        name: "Smoke Makanan",
+        price: 25000,
+        category: "Makanan",
+        qty: 2,
+        tier: "cheap",
+        points: 10,
+      },
+      {
+        id: `smoke-minuman-${stamp}`,
+        name: "Smoke Minuman",
+        price: 30000,
+        category: "Minuman",
+        qty: 1,
+        tier: "middle",
+        points: 15,
+      },
+      {
+        id: `smoke-snack-${stamp}`,
+        name: "Smoke Snack",
+        price: 35000,
+        category: "Snack",
+        qty: 1,
+        tier: "expensive",
+        points: 20,
+      },
+      {
+        id: `smoke-dessert-${stamp}`,
+        name: "Smoke Dessert",
+        price: 25000,
+        category: "Dessert",
+        qty: 1,
+        tier: "cheap",
+        points: 10,
+      },
+    ];
+    const menuTimestamp = new Date().toISOString();
+
+    for (const menu of pointMenus) {
+      tempMenuIds.push(menu.id);
+      await db.ref(`menus/${menu.id}`).set({
+        name: menu.name,
+        price: menu.price,
+        category: menu.category,
+        is_available: true,
+        created_at: menuTimestamp,
+        updated_at: menuTimestamp,
+      });
+    }
+
+    const orderResponse = await call("/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...memberHeaders,
+      },
+      body: JSON.stringify({
+        items: [
+          ...pointMenus.map((menu) => ({
+            menu_id: menu.id,
+            qty: menu.qty,
+          })),
+          {
+            menu_id: pointMenus[0].id,
+            qty: 1,
+          },
+        ],
+        order_type: "takeaway",
+        payment_method: "cash",
+      }),
+    });
+    const createdOrder = orderResponse.body?.data;
+    tempOrderId = createdOrder?.id || null;
+
+    check(
+      "order purchase awards automatic points per unique menu without qty multiplier",
+      orderResponse.status === 201 &&
+        createdOrder?.points === 55 &&
+        createdOrder?.points_earned === 55 &&
+        createdOrder?.points_awarded === true &&
+        Array.isArray(createdOrder?.points_breakdown) &&
+        createdOrder.points_breakdown.length === 4,
+      orderResponse.body?.message || `status ${orderResponse.status}`
+    );
+
+    const breakdownByMenu = new Map(
+      (createdOrder?.points_breakdown || []).map((row) => [
+        row.menu_id,
+        row,
+      ])
+    );
+    check(
+      "automatic points follow eligible category and price tier",
+      pointMenus.every((menu) => {
+        const row = breakdownByMenu.get(menu.id);
+        return row?.points === menu.points && row?.price_tier === menu.tier;
+      })
+    );
+
+    if (tempOrderId) {
+      const memberAfterOrder = await call("/api/member/me", {
+        headers: memberHeaders,
+      });
+      check(
+        "member balance and lifetime points increased",
+        memberAfterOrder.status === 200 &&
+          memberAfterOrder.body?.data?.points_balance === 55 &&
+          memberAfterOrder.body?.data?.lifetime_points === 55
+      );
+
+      const historyAfterOrder = await call(
+        "/api/member/points/history?limit=10",
+        { headers: memberHeaders }
+      );
+      const earnTransaction = (historyAfterOrder.body?.data || []).find(
+        (row) =>
+          row.reference_type === "order" &&
+          row.reference_id === tempOrderId &&
+          row.type === "earn"
+      );
+
+      check(
+        "order point earn transaction recorded",
+        earnTransaction?.points === 55 &&
+          earnTransaction?.balance_after === 55
+      );
+
+      const cancelResponse = await call(
+        `/api/orders/${encodeURIComponent(tempOrderId)}/cancel`,
+        {
+          method: "PATCH",
+          headers: memberHeaders,
+        }
+      );
+
+      check(
+        "cancelled order reverses automatic points",
+        cancelResponse.status === 200 &&
+          cancelResponse.body?.data?.status === "cancelled" &&
+          cancelResponse.body?.data?.points === 0 &&
+          cancelResponse.body?.data?.points_reversed === true,
+        cancelResponse.body?.message || `status ${cancelResponse.status}`
+      );
+
+      const memberAfterCancel = await call("/api/member/me", {
+        headers: memberHeaders,
+      });
+      check(
+        "member points restored after cancellation",
+        memberAfterCancel.status === 200 &&
+          memberAfterCancel.body?.data?.points_balance === 0 &&
+          memberAfterCancel.body?.data?.lifetime_points === 0
+      );
+
+      const historyAfterCancel = await call(
+        "/api/member/points/history?limit=10",
+        { headers: memberHeaders }
+      );
+      const reverseTransaction = (historyAfterCancel.body?.data || []).find(
+        (row) =>
+          row.reference_type === "order" &&
+          row.reference_id === tempOrderId &&
+          row.type === "reversal"
+      );
+
+      check(
+        "order point reversal transaction recorded",
+        reverseTransaction?.points === -55 &&
+          reverseTransaction?.balance_after === 0
+      );
+    }
   } finally {
+    if (tempOrderId) {
+      await Promise.all([
+        db.ref(`orders/${tempOrderId}`).remove().catch(() => {}),
+        db
+          .ref(`pointTransactions/order-${tempOrderId}-earn`)
+          .remove()
+          .catch(() => {}),
+        db
+          .ref(`pointTransactions/order-${tempOrderId}-reverse`)
+          .remove()
+          .catch(() => {}),
+      ]);
+    }
+
+    for (const menuId of tempMenuIds) {
+      await db.ref(`menus/${menuId}`).remove().catch(() => {});
+    }
+
     if (pendingChallengeId) {
       await db
         .ref(`registrationChallenges/${pendingChallengeId}`)
@@ -427,7 +663,7 @@ main()
       process.exit(1);
     }
 
-    console.log("\nSemua smoke test attendance lolos.");
+    console.log("\nSemua smoke test attendance, QR removal, dan poin lolos.");
     process.exit(0);
   })
   .catch((error) => {

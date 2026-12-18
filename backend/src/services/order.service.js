@@ -1,6 +1,11 @@
 const db = require("../config/firebase");
 const AppError = require("../utils/AppError");
 const { findById } = require("./member.service");
+const {
+  calculateOrderPoints,
+  awardOrderPoints,
+  reverseOrderPoints,
+} = require("./points.service");
 
 const ORDERS_PATH = "orders";
 const MENUS_PATH = "menus";
@@ -60,6 +65,20 @@ async function restoreOrderStock(order) {
   return { ...order, stock_restored: true };
 }
 
+async function reversePointsForCancelledOrder(order, status) {
+  if (status !== "cancelled" || order.points_reversed) return null;
+
+  const accruedPoints = Number(order.points_earned ?? order.points) || 0;
+  if (accruedPoints <= 0) return null;
+
+  return reverseOrderPoints({
+    memberId: order.member_id,
+    orderId: order.id,
+    points: accruedPoints,
+    reason: "Pesanan dibatalkan",
+  });
+}
+
 async function createOrder({
   memberId,
   items,
@@ -109,6 +128,7 @@ async function createOrder({
     normalized.push({
       menu_id: menuId,
       menu_name: menu.name,
+      category: menu.category || "",
       price,
       qty,
       subtotal: price * qty,
@@ -214,6 +234,7 @@ async function createOrder({
   }
 
   const total = normalized.reduce((sum, item) => sum + item.subtotal, 0);
+  const pointResult = calculateOrderPoints(normalized);
   const ref = db.ref(ORDERS_PATH).push();
   const timestamp = nowIso();
   const hasStock =
@@ -225,6 +246,16 @@ async function createOrder({
     member_name: member.name,
     items: normalized,
     total,
+    points: pointResult.points,
+    points_earned: pointResult.points,
+    points_awarded: pointResult.points > 0,
+    ...(pointResult.points > 0
+      ? {
+          points_breakdown: pointResult.breakdown,
+          points_awarded_at: timestamp,
+          points_reversed: false,
+        }
+      : {}),
     status: "pending",
     notes: notes || null,
     table_number: tableNumber || null,
@@ -254,7 +285,33 @@ async function createOrder({
   // Satu update multi-path: pesanan + pengurangan stok tersimpan bersamaan.
   await db.ref().update(updates);
 
-  return { id: ref.key, ...payload };
+  if (pointResult.points <= 0) {
+    return { id: ref.key, ...payload };
+  }
+
+  try {
+    const award = await awardOrderPoints({
+      memberId,
+      orderId: ref.key,
+      items: normalized,
+      createdAt: timestamp,
+    });
+
+    return {
+      id: ref.key,
+      ...payload,
+      member_points_balance: award.points_balance,
+      member_lifetime_points: award.lifetime_points,
+      member_tier: award.tier,
+    };
+  } catch (error) {
+    if (hasStock) {
+      await restoreOrderStock({ id: ref.key, ...payload });
+    }
+
+    await db.ref(`${ORDERS_PATH}/${ref.key}`).remove().catch(() => {});
+    throw error;
+  }
 }
 
 async function listOrders({ memberId, status }) {
@@ -299,10 +356,31 @@ async function updateOrderStatus(orderId, status) {
     restored = await restoreOrderStock(order);
   }
 
-  const payload = { status, updated_at: nowIso() };
+  const reversal = await reversePointsForCancelledOrder(order, status);
+  const payload = {
+    status,
+    updated_at: nowIso(),
+    ...(reversal
+      ? {
+          points: 0,
+          points_reversed: true,
+          points_reversed_at: reversal.reversed_at,
+        }
+      : {}),
+  };
   await ref.update(payload);
 
-  return { ...restored, ...payload };
+  return {
+    ...restored,
+    ...payload,
+    ...(reversal
+      ? {
+          points_balance_after: reversal.points_balance,
+          lifetime_points_after: reversal.lifetime_points,
+          member_tier: reversal.tier,
+        }
+      : {}),
+  };
 }
 
 async function cancelOrder(orderId, memberId) {
@@ -317,11 +395,32 @@ async function cancelOrder(orderId, memberId) {
   }
 
   const restored = await restoreOrderStock(order);
+  const reversal = await reversePointsForCancelledOrder(order, "cancelled");
   const ref = db.ref(`${ORDERS_PATH}/${orderId}`);
-  const payload = { status: "cancelled", updated_at: nowIso() };
+  const payload = {
+    status: "cancelled",
+    updated_at: nowIso(),
+    ...(reversal
+      ? {
+          points: 0,
+          points_reversed: true,
+          points_reversed_at: reversal.reversed_at,
+        }
+      : {}),
+  };
   await ref.update(payload);
 
-  return { ...restored, ...payload };
+  return {
+    ...restored,
+    ...payload,
+    ...(reversal
+      ? {
+          points_balance_after: reversal.points_balance,
+          lifetime_points_after: reversal.lifetime_points,
+          member_tier: reversal.tier,
+        }
+      : {}),
+  };
 }
 
 module.exports = {

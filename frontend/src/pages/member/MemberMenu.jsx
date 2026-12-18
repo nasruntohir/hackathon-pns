@@ -528,9 +528,9 @@ export default function MemberMenu() {
     <div className="mx-auto max-w-[1400px] space-y-7 pb-10">
 
       {/* Header */}
-      <section className="relative overflow-hidden rounded-[24px] bg-[#1d1d47] px-6 py-8 text-white shadow-xl shadow-[#1d1d47]/10 md:px-9 md:py-10">
+      <section className="relative overflow-hidden rounded-[24px] bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-6 py-8 text-white shadow-xl shadow-[#2f209a]/20 md:px-9 md:py-10">
         <div className="pointer-events-none absolute -right-10 -top-24 h-64 w-64 rounded-full bg-[#c7c2f4]/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 right-1/3 h-64 w-64 rounded-full bg-blue-400/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-32 right-1/3 h-64 w-64 rounded-full bg-[#c7c2f4]/10 blur-3xl" />
 
         <div className="relative z-10 flex flex-col justify-between gap-6 md:flex-row md:items-center">
           <div className="max-w-xl">
@@ -675,8 +675,8 @@ export default function MemberMenu() {
                 onClick={() => setActiveCategory(category)}
                 className={`flex shrink-0 items-center gap-2 rounded-xl border px-4 py-2.5 text-[11px] font-semibold transition ${
                   active
-                    ? 'border-[#1d1d47] bg-[#1d1d47] text-white shadow-md shadow-[#1d1d47]/10'
-                    : 'border-slate-200 bg-white text-slate-500 hover:border-[#c7c2f4] hover:text-[#40369d]'
+                    ? 'border-transparent bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] text-white shadow-md shadow-[#4327c6]/20'
+                    : 'border-slate-200 bg-white text-slate-500 hover:border-transparent hover:bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] hover:text-white hover:shadow-md hover:shadow-[#4327c6]/20'
                 }`}
               >
                 <Icon size={14} />
@@ -748,7 +748,7 @@ export default function MemberMenu() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="sticky bottom-20 z-20 flex items-center justify-between gap-4 rounded-2xl border border-[#c7c2f4]/20 bg-[#1d1d47] p-4 text-white shadow-2xl shadow-[#1d1d47]/20 lg:bottom-4"
+          className="sticky bottom-20 z-20 flex items-center justify-between gap-4 rounded-2xl border border-[#c7c2f4]/20 bg-[linear-gradient(180deg,#201670_0%,#2f209a_50%,#4327c6_100%)] p-4 text-white shadow-2xl shadow-[#2f209a]/20 lg:bottom-4"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#c7c2f4] text-[#1d1d47]">

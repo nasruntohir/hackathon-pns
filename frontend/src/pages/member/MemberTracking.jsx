@@ -311,7 +311,7 @@ export default function MemberTracking() {
             type="button"
             onClick={() => loadOrders()}
             disabled={loading}
-            className="flex h-11 items-center gap-2 rounded-xl bg-[#1d1d47] px-4 text-[11px] font-bold text-white transition hover:bg-[#342a91] disabled:opacity-50"
+            className="flex h-11 items-center gap-2 rounded-xl bg-[linear-gradient(135deg,#201670_0%,#2f209a_50%,#4327c6_100%)] px-4 text-[11px] font-bold text-white shadow-md shadow-[#4327c6]/20 transition hover:brightness-110 disabled:opacity-50"
           >
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
             Refresh
